@@ -4,7 +4,7 @@ A command-line tool that checks a planned gravel or easy-trail bike route before
 
 [![tests](https://github.com/peter-weiss-ai/gravel-route-planner/actions/workflows/tests.yml/badge.svg)](https://github.com/peter-weiss-ai/gravel-route-planner/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Python 3.9 to 3.13](https://img.shields.io/badge/python-3.9%20to%203.13-blue.svg)
 
-**Measured on synthetic routes and rides with known answers:** the pace fit recovers a = 5.04 ± 0.16 (true 5.0) and b = 2.40 ± 0.25 (true 2.5), with leave-one-out error of 4.4% of ride time. Smoothing cuts a noisy loop's climbing from 2,044 ft to 1,506 ft against a true 1,502 ft.
+**Measured on synthetic routes and rides with known answers:** the pace fit recovers 5.04 minutes per flat mile (true 5.0) and 2.40 minutes per 100 ft climbed (true 2.5), each within one standard error, with a leave-one-out error of 4.4% of ride time. Smoothing cuts a noisy loop's climbing from 2,044 ft to 1,506 ft against a true 1,502 ft.
 
 Standard library only, with no network access. It reads GPX files and BRouter-style GeoJSON, and it is not affiliated with BRouter or OpenStreetMap.
 
@@ -21,7 +21,7 @@ Standard library only, with no network access. It reads GPX files and BRouter-st
 
 Claude Code wrote most of the code under my direction and review. My part:
 
-- **Caught: a loop that wasn't.** In a router's web viewer I found a planned loop the router had quietly turned into an out-and-back by skipping a rough section. I asked for every route to be re-checked, which is why the tool compares the shapes of the plan and the route, not their lengths, and names the stretches where they part.
+- **Caught: a loop that wasn't.** In a router's web viewer I noticed that a planned loop was not really a loop, and asked for it and every other route to be checked. The router had quietly skipped a rough section and turned the loop into an out-and-back, which is why the tool compares the shapes of the plan and the route, not their lengths, and names the stretches where they part.
 - **A difficulty ceiling.** I set the rule that only easy and easy-to-intermediate trails are acceptable, so the screen's default limit is mtb:scale 1 and every stretch above it is flagged with its mile range.
 - **Pace from real rides.** I specified that ride time come from recorded rides and depend on both distance and climbing, which is why the model is fitted to the rider's own rides instead of a fixed speed.
 - **Tags aren't a clearance.** I decided a clean tag screen is not proof a route is rideable, so the README says to check a heatmap or recent trip reports first.
