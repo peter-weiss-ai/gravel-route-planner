@@ -19,12 +19,12 @@ Standard library only, with no network access. It reads GPX files and BRouter-st
 
 ## My part
 
-Claude Code wrote most of the code under my direction and review. My part:
+I owned this project end to end: the spec, the design calls and the review. Claude Code wrote most of the code under my direction.
 
-- **Caught: a loop that wasn't.** In a router's web viewer I noticed that a planned loop was not really a loop, and asked for it and every other route to be checked. The router had quietly skipped a rough section and turned the loop into an out-and-back, which is why the tool compares the shapes of the plan and the route, not their lengths, and names the stretches where they part.
-- **A difficulty ceiling.** I set the rule that only easy and easy-to-intermediate trails are acceptable, so the screen's default limit is mtb:scale 1 and every stretch above it is flagged with its mile range.
-- **Pace from real rides.** I specified that ride time come from recorded rides and depend on both distance and climbing, which is why the model is fitted to the rider's own rides instead of a fixed speed.
-- **Tags aren't a clearance.** I decided a clean tag screen is not proof a route is rideable, so the README says to check a heatmap or recent trip reports first.
+- **Caught a loop that wasn't:** in a router's web viewer I spotted a planned loop that the router had quietly turned into an out-and-back, and had every route re-checked. That's why the tool compares the shapes of plan and route, not their lengths, and names the stretches where they part.
+- **Set the difficulty ceiling:** easy and easy-to-intermediate trails only, so the screen's default limit is mtb:scale 1 and every stretch above it is flagged with its mile range.
+- **Specified the pace model:** ride time from recorded rides, depending on both distance and climbing, fitted to the rider's own rides instead of a fixed speed.
+- **Decided a clean tag screen is not a clearance:** the README says to check a heatmap or recent trip reports before riding an unfamiliar stretch.
 
 The repository contains only synthetic example data.
 
