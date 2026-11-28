@@ -17,6 +17,17 @@ Standard library only, with no network access. It reads GPX files and BRouter-st
 - **Builds BRouter links.** From a route's points or from coordinates, it builds a brouter-web link for viewing and editing, and a BRouter server request whose GeoJSON answer carries the way tags.
 - **Fits into scripts.** Every analysis command can print text or `--json`. Exit codes are 0 when nothing needs attention, 1 when something is flagged or differs (or most of the route has no way tags to screen), and 2 on errors.
 
+## My part
+
+Claude Code wrote most of the code under my direction and review. My part:
+
+- **Caught: a loop that wasn't.** In a router's web viewer I found a planned loop the router had quietly turned into an out-and-back by skipping a rough section. I asked for every route to be re-checked, which is why the tool compares the shapes of the plan and the route, not their lengths, and names the stretches where they part.
+- **A difficulty ceiling.** I set the rule that only easy and easy-to-intermediate trails are acceptable, so the screen's default limit is mtb:scale 1 and every stretch above it is flagged with its mile range.
+- **Pace from real rides.** I specified that ride time come from recorded rides and depend on both distance and climbing, which is why the model is fitted to the rider's own rides instead of a fixed speed.
+- **Tags aren't a clearance.** I decided a clean tag screen is not proof a route is rideable, so the README says to check a heatmap or recent trip reports first.
+
+The repository contains only synthetic example data.
+
 ## Quick start
 
 From a clone of this repository (Python 3.9 to 3.13, nothing to install):
@@ -136,10 +147,6 @@ Each command is run as `python3 -m route_planner <command>`. The true climbing f
 - [route_planner/surface.py](route_planner/surface.py): surface classes and the limit rules.
 - [route_planner/synthetic.py](route_planner/synthetic.py): how the example routes and rides are generated, and what the truth is.
 - [tests/test_cli.py](tests/test_cli.py): re-runs every recorded example command.
-
-## How this was built
-
-I designed and specified this project and evaluated its results. Claude Code wrote most of the code under my direction and review. The repository contains only synthetic example data.
 
 ## License
 
