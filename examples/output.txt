@@ -1,0 +1,144 @@
+Real output of route_planner on the synthetic example files, produced by
+running each command below from the repository root. tests/test_cli.py runs
+every command again and checks that the output and exit code still match.
+
+$ python3 -m route_planner analyze examples/example-loop.gpx
+Example loop (synthetic)
+  file            examples/example-loop.gpx
+  points          1,173 (1,173 with elevation)
+  distance        18.6 mi (30.0 km)
+  shape           loop (start to end 0 m; 0% of the distance ridden both ways)
+  climbing        1,506 ft up, 1,509 ft down (smoothed)
+                  raw point-to-point sum: 2,044 ft up, 2,044 ft down
+  elevation       1,310 ft to 2,225 ft
+  longest climb   mile 2.04 to 4.47 (2.43 mi), +833 ft at 6.5%
+  steepest 200 m  8.9% from mile 3.2
+
+  Grade histogram (share of distance)
+    below -10%       0.0 mi    0%
+    -10 to -6%       1.3 mi    7%  ###
+    -6 to -3%        2.9 mi   15%  ########
+    -3 to -1%        3.6 mi   20%  ##########
+    -1 to 1%         4.4 mi   23%  ############
+    1 to 3%          2.6 mi   14%  #######
+    3 to 6%          1.8 mi    9%  #####
+    6 to 10%         2.1 mi   11%  ######
+    10% and up       0.0 mi    0%
+
+  Smoothing: resampled every 20 m, 100 m centred moving average, 3 m hysteresis on gain and loss.
+[exit code 0]
+
+$ python3 -m route_planner screen examples/example-loop.gpx
+Surface and difficulty screen: Example loop (synthetic)
+  limits: mtb:scale up to 1, mtb:scale:imba up to 1, smoothness no worse than bad, tracktype up to grade4, sac_scale up to hiking, no steps, no access=no/private, no bicycle=no/private/dismount, no sand or mud
+
+  Surface mix (of 18.6 mi)
+    paved      6.0 mi   32%  1.1 mi of it assumed from the way type (no surface tag)
+    gravel     9.7 mi   52%
+    trail      2.1 mi   11%
+    unknown    0.9 mi    5%  0.9 mi has no way tags
+
+  Flagged stretches (1, 0.6 mi in total)
+    mile 7.08 to 7.64 (0.56 mi): mtb:scale=2 is above your limit of 1; smoothness=very_bad is worse than bad
+      tags: highway=path surface=rock mtb:scale=2 smoothness=very_bad
+
+  Way tags come from OpenStreetMap and can be missing, out of date or wrong. Check a ride heatmap or local knowledge before relying on an unfamiliar stretch.
+[exit code 1]
+
+$ python3 -m route_planner compare examples/example-loop.gpx examples/example-loop-routed.geojson
+Route integrity check
+  planned  examples/example-loop.gpx: 18.6 mi
+  routed   examples/example-loop-routed.geojson: 18.7 mi
+  length difference +0.1 mi (+0.5%; tolerance 5%)
+  within 50 m of the other route: 93% of the plan, 93% of the routed version
+
+  Parts of the plan the routed version does not follow (1)
+    plan mile 6.61 to 7.91 (1.30 mi), up to 332 m away
+      includes a flagged stretch of the plan, mile 7.08 to 7.64 (0.56 mi): mtb:scale=2 is above your limit of 1; smoothness=very_bad is worse than bad
+  Parts of the routed version that are not in the plan (1)
+    routed mile 6.61 to 8.00 (1.39 mi), up to 332 m away
+  Verdict: CHECK. The routed version departs from the plan. A router can quietly go round a rough, private or closed section, so look at these stretches before riding the routed file.
+[exit code 1]
+
+$ python3 -m route_planner fit examples/reference-rides.csv
+Pace model from 12 reference rides (examples/reference-rides.csv)
+  minutes = 5.04 x miles + 2.40 x (feet climbed / 100)
+  a = 5.04 min per mile on the flat, about 11.9 mph (standard error 0.16)
+  b = 2.40 min per 100 ft climbed (standard error 0.25)
+  error: RMSE 5.3 min in the fit; leave-one-out RMSE 6.9 min, RMS relative error 4.4%
+
+  ride                    miles  climb ft   actual    model  residual
+  Ride 1                    8.0       100       41     42.7      -1.7
+  Ride 2                   10.0       600       65     64.8      +0.2
+  Ride 3                   12.0     1,200       89     89.3      -0.3
+  Ride 4                   15.0       300       84     82.9      +1.1
+  Ride 5                   18.0     1,500      129    126.8      +2.2
+  Ride 6                   20.0       500      107    112.9      -5.9
+  Ride 7                   22.0     2,000      151    159.0      -8.0
+  Ride 8                   25.0       900      153    147.7      +5.3
+  Ride 9                   28.0     2,500      197    201.2      -4.2
+  Ride 10                  30.0       400      155    160.9      -5.9
+  Ride 11                  32.0     1,800      217    204.6     +12.4
+  Ride 12                  35.0     3,000      249    248.5      +0.5
+  (minutes; residual = actual - model)
+[exit code 0]
+
+$ python3 -m route_planner predict examples/example-loop.gpx --rides examples/reference-rides.csv
+Predicted moving time: Example loop (synthetic)
+  18.6 mi and 1,506 ft climbed: 5.04 x 18.6 + 2.40 x 15.1 = 130 min
+  about 2 h 10 min; typical error +/- 4% (2 h 04 min to 2 h 16 min)
+  Moving time only: stops, weather, surface and fatigue are not in the model.
+[exit code 0]
+
+$ python3 -m route_planner analyze examples/example-out-and-back.gpx
+Example out-and-back (synthetic)
+  file            examples/example-out-and-back.gpx
+  points          753 (753 with elevation)
+  distance        12.3 mi (19.8 km)
+  shape           out-and-back (start to end 0 m; 99% of the distance ridden both ways)
+  climbing        664 ft up, 665 ft down (smoothed)
+                  raw point-to-point sum: 1,088 ft up, 1,090 ft down
+  elevation       970 ft to 1,438 ft
+  longest climb   mile 4.23 to 4.92 (0.69 mi), +253 ft at 6.9%
+  steepest 200 m  10.9% from mile 4.5
+
+  Grade histogram (share of distance)
+    below -10%       0.2 mi    1%  #
+    -10 to -6%       0.3 mi    2%  #
+    -6 to -3%        0.7 mi    5%  ###
+    -3 to -1%        3.0 mi   24%  ############
+    -1 to 1%         4.3 mi   35%  #################
+    1 to 3%          2.9 mi   23%  ############
+    3 to 6%          0.7 mi    6%  ###
+    6 to 10%         0.2 mi    2%  #
+    10% and up       0.2 mi    2%  #
+
+  Smoothing: resampled every 20 m, 100 m centred moving average, 3 m hysteresis on gain and loss.
+[exit code 0]
+
+$ python3 -m route_planner screen examples/example-out-and-back.gpx
+Surface and difficulty screen: Example out-and-back (synthetic)
+  limits: mtb:scale up to 1, mtb:scale:imba up to 1, smoothness no worse than bad, tracktype up to grade4, sac_scale up to hiking, no steps, no access=no/private, no bicycle=no/private/dismount, no sand or mud
+
+  Surface mix (of 12.3 mi)
+    paved      1.0 mi    8%
+    gravel     8.7 mi   70%
+    trail      2.6 mi   21%
+    unknown    0.0 mi    0%
+
+  Flagged stretches: none above your limits.
+
+  Way tags come from OpenStreetMap and can be missing, out of date or wrong. Check a ride heatmap or local knowledge before relying on an unfamiliar stretch.
+[exit code 0]
+
+$ python3 -m route_planner link examples/example-out-and-back.gpx --every-mi 3
+6 waypoints along examples/example-out-and-back.gpx: start, one every 3 mi, end, and the point farthest from the start (so an out-and-back keeps its turnaround)
+
+View and edit in brouter-web:
+  https://brouter.de/brouter-web/#map=14/0.20571/0.31950/standard&lonlats=0.286510,0.177517;0.318043,0.205357;0.350610,0.232621;0.352489,0.233900;0.321734,0.208271;0.286510,0.177517&profile=trekking
+
+GeoJSON with way tags from a BRouter server (save it, then run screen or compare on it):
+  https://brouter.de/brouter?lonlats=0.286510,0.177517|0.318043,0.205357|0.350610,0.232621|0.352489,0.233900|0.321734,0.208271|0.286510,0.177517&profile=trekking&alternativeidx=0&format=geojson
+
+The links contain the coordinates, so sharing one shares the route.
+[exit code 0]

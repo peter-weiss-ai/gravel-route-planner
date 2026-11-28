@@ -1,0 +1,15 @@
+# Invented reference rides for the example (not real rides).
+# Generated from minutes = 5.0 x miles + 2.5 x (feet / 100), with up to 6% noise.
+name,miles,climb_ft,minutes
+Ride 1,8.0,100,41
+Ride 2,10.0,600,65
+Ride 3,12.0,1200,89
+Ride 4,15.0,300,84
+Ride 5,18.0,1500,129
+Ride 6,20.0,500,107
+Ride 7,22.0,2000,151
+Ride 8,25.0,900,153
+Ride 9,28.0,2500,197
+Ride 10,30.0,400,155
+Ride 11,32.0,1800,217
+Ride 12,35.0,3000,249

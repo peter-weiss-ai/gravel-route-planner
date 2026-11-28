@@ -1,0 +1,66 @@
+"""File helpers: bounded reads of input files and atomic text-file writes."""
+
+from __future__ import annotations
+
+import os
+import stat
+import tempfile
+
+from .geo import RouteError
+
+MAX_INPUT_BYTES = 50 * 1024 * 1024
+
+
+def read_input_bytes(path: str, limit: int = MAX_INPUT_BYTES) -> bytes:
+    """Read a regular file of at most ``limit`` bytes, raising RouteError otherwise.
+
+    Devices, pipes and folders are refused before they are opened, so a path
+    such as ``/dev/zero`` or a named pipe cannot hang the tool or fill memory.
+    The read itself is bounded too, in case the file grows while it is read.
+    """
+    try:
+        info = os.stat(path)
+    except OSError as exc:
+        raise RouteError(f"cannot read {path}: {exc.strerror or exc}") from None
+    if not stat.S_ISREG(info.st_mode):
+        raise RouteError(f"cannot read {path}: not a regular file")
+    if info.st_size > limit:
+        raise RouteError(f"{path} is {info.st_size // (1024 * 1024)} MB; the limit is {limit // (1024 * 1024)} MB")
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(limit + 1)
+    except OSError as exc:
+        raise RouteError(f"cannot read {path}: {exc.strerror or exc}") from None
+    if len(data) > limit:
+        raise RouteError(f"{path} is larger than the {limit // (1024 * 1024)} MB limit")
+    return data
+
+
+def _default_mode() -> int:
+    """The mode a normal new file would get (0o666 minus the umask)."""
+    mask = os.umask(0)
+    os.umask(mask)
+    return 0o666 & ~mask
+
+
+def atomic_write_text(path: str, text: str) -> None:
+    """Write ``text`` to ``path`` so readers never see a half-written file.
+
+    Raises OSError if the folder is missing or not writable; the temporary
+    file is removed on any failure.
+    """
+    directory = os.path.dirname(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".part", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp, _default_mode())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise

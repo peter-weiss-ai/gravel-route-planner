@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+
+# Your own routes, rides and fitted models stay out of the repository
+*.gpx
+*.geojson
+*.csv
+*.json
+!examples/*.gpx
+!examples/*.geojson
+!examples/*.csv
+
+# Temporary files from interrupted writes
+.tmp-*.part
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+*.swp
