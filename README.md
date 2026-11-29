@@ -4,6 +4,10 @@ A command-line tool that checks a planned gravel or easy-trail bike route before
 
 [![tests](https://github.com/peter-weiss-ai/gravel-route-planner/actions/workflows/tests.yml/badge.svg)](https://github.com/peter-weiss-ai/gravel-route-planner/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Python 3.9 to 3.13](https://img.shields.io/badge/python-3.9%20to%203.13-blue.svg)
 
+![brouter-web showing a 42.9 km demo loop on an OpenStreetMap map near Emporia, Kansas, drawn for the walkthrough with this tool's link command](docs/images/map.png)
+
+**[A one-minute walkthrough →](docs/DEMO.md)**
+
 **Measured on synthetic routes and rides with known answers:** the pace fit recovers 5.04 minutes per flat mile (true 5.0) and 2.40 minutes per 100 ft climbed (true 2.5), each within one standard error, with a leave-one-out error of 4.4% of ride time. Smoothing cuts a noisy loop's climbing from 2,044 ft to 1,506 ft against a true 1,502 ft.
 
 Standard library only, with no network access. It reads GPX files and BRouter-style GeoJSON, and it is not affiliated with BRouter or OpenStreetMap.
@@ -97,14 +101,14 @@ flowchart LR
 
 ## How I know it works
 
-`python3 -m unittest discover -s tests -v` runs 143 tests. They pass on Python 3.9 and 3.13, and CI runs them on 3.10 and 3.13. They cover:
+`python3 -m unittest discover -s tests -v` runs 144 tests. They pass on Python 3.9 and 3.13, and CI runs them on 3.10 and 3.13. They cover:
 
 - **Parsing.** GPX 1.0 and 1.1, with or without a namespace, in UTF-8 or UTF-16, routes and tracks, way tags carried forward, and BRouter-style messages matched by coordinates and, as a fallback, by distance. Hostile or broken input is refused with a clear error: XML entity bombs in UTF-8 and UTF-16 (which a byte search cannot see), any DTD, GPS glitches, over-long routes, deeply nested JSON, integers too large for floating point, devices and named pipes. Implausible elevations are dropped and counted.
 - **Elevation.** Hysteresis on known profiles, including a small dip before the first climb, the noise rejection on the example loop (within 2% of the true climb), climb detection with short and long breaks, and grade bins.
 - **Pace.** Exact recovery on noise-free rides, leave-one-out residuals checked against explicit refits, refusal of fits that cannot separate distance from climbing, and CSV errors that name the row. Ambiguous times, decimal commas, unit mix-ups, absurd climbing, non-UTF-8 and binary files are refused, numbers too large to fit give an error instead of NaN, model files with NaN, infinite or impossible values are rejected, and model files are written atomically with no NaN anywhere in them.
 - **Screening.** Every limit rule, including access tags and `mtb:scale` ranges, the class table, merging of flagged stretches and the expected flags on both examples.
 - **Comparison and shape.** The grid search checked against brute force on random points, for short and for long segments, a 1,000 km segment indexed in fewer than 50,000 grid cells (its bounding box holds 50 million), the skip past far samples checked against searching every sample (also with a threshold above 2 km), two 200 km routes 3 km apart compared in under five seconds, a known detour located to within 15 m, length tolerance, and loop, out-and-back, lollipop and point-to-point shapes, including a short straight track that is not a loop.
-- **CLI.** Every command in `examples/output.txt` is run again, and its output and exit code must match. Regenerated example files must match the committed ones byte for byte, and `demo-files` never overwrites a file without `--force`. User mistakes, absurd numbers in input files, and even internal errors must give one-line errors with no traceback, and control characters in names or tags from a file are never printed to the terminal.
+- **CLI.** Every command in `examples/output.txt` is run again, and its output and exit code must match. Regenerated example files must match the committed ones byte for byte, and `demo-files` never overwrites a file without `--force`. User mistakes, absurd numbers in input files, and even internal errors must give one-line errors with no traceback, and control characters in names or tags from a file are never printed to the terminal. The charts in `docs/images` must match what `docs/make_demo_images.py` draws from the examples.
 
 Measured on the examples, with the command that reproduces each number:
 
@@ -139,7 +143,7 @@ Each command is run as `python3 -m route_planner <command>`. The true climbing f
 
 ## Credits
 
-Designed by me, built with Claude Code. The repository contains only synthetic example data.
+Designed by me, built with Claude Code. The example data is synthetic, and the map in the walkthrough shows a loop drawn only for the demo.
 
 More projects: [github.com/peter-weiss-ai](https://github.com/peter-weiss-ai).
 

@@ -86,6 +86,18 @@ class RecordedOutputTest(unittest.TestCase):
             with open(mine, encoding="utf-8") as fh:
                 self.assertTrue(fh.read().startswith("# Invented reference rides"))
 
+    def test_demo_images_are_current(self):
+        # The charts in docs/images are drawn from the example files; a change
+        # to the examples or the package must be followed by redrawing them.
+        p = subprocess.run(
+            [sys.executable, os.path.join("docs", "make_demo_images.py"), "--check"],
+            cwd=REPO,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(p.returncode, 0, p.stderr)
+
 
 class JsonTest(unittest.TestCase):
     def json_of(self, *argv):

@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600" role="img" aria-labelledby="title desc">
+<title id="title">A pace model fitted to the rider's own rides</title>
+<desc id="desc">Predicted against actual moving time for the 12 synthetic reference rides, and the leave-one-out error of each ride, with the fitted coefficients, their standard errors and the leave-one-out error.</desc>
+<defs><clipPath id="pace"><rect x="100.0" y="112.0" width="380.0" height="380.0"/></clipPath></defs>
+<rect x="0.5" y="0.5" width="959" height="599" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+<g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<text x="32" y="38" font-size="17" font-weight="600" fill="#1f2328">A pace model fitted to the rider's own rides</text>
+<text x="32" y="62" font-size="13" fill="#59636e">12 invented rides: minutes = 5.0 × miles + 2.5 × (feet climbed / 100) plus up to 6% noise. The fit recovers both terms within one standard error.</text>
+<text x="100.0" y="94.0" font-size="13" fill="#1f2328" font-weight="600">Predicted vs actual moving time</text>
+<polygon points="100.0,492.0 480.0,95.3 480.0,128.7" fill="#59636e" fill-opacity="0.12" clip-path="url(#pace)"/>
+<line x1="100.0" y1="492.0" x2="480.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="92.0" y="496.0" font-size="12" fill="#59636e" text-anchor="end">0</text>
+<line x1="100.0" y1="416.0" x2="480.0" y2="416.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="92.0" y="420.0" font-size="12" fill="#59636e" text-anchor="end">50</text>
+<line x1="100.0" y1="340.0" x2="480.0" y2="340.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="92.0" y="344.0" font-size="12" fill="#59636e" text-anchor="end">100</text>
+<line x1="100.0" y1="264.0" x2="480.0" y2="264.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="92.0" y="268.0" font-size="12" fill="#59636e" text-anchor="end">150</text>
+<line x1="100.0" y1="188.0" x2="480.0" y2="188.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="92.0" y="192.0" font-size="12" fill="#59636e" text-anchor="end">200</text>
+<line x1="100.0" y1="112.0" x2="480.0" y2="112.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="92.0" y="116.0" font-size="12" fill="#59636e" text-anchor="end">250</text>
+<line x1="100.0" y1="112.0" x2="100.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="100.0" y="510.0" font-size="12" fill="#59636e" text-anchor="middle">0</text>
+<line x1="176.0" y1="112.0" x2="176.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="176.0" y="510.0" font-size="12" fill="#59636e" text-anchor="middle">50</text>
+<line x1="252.0" y1="112.0" x2="252.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="252.0" y="510.0" font-size="12" fill="#59636e" text-anchor="middle">100</text>
+<line x1="328.0" y1="112.0" x2="328.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="328.0" y="510.0" font-size="12" fill="#59636e" text-anchor="middle">150</text>
+<line x1="404.0" y1="112.0" x2="404.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="404.0" y="510.0" font-size="12" fill="#59636e" text-anchor="middle">200</text>
+<line x1="480.0" y1="112.0" x2="480.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="480.0" y="510.0" font-size="12" fill="#59636e" text-anchor="middle">250</text>
+<line x1="100.0" y1="492.0" x2="480.0" y2="492.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="290.0" y="530.0" font-size="12" fill="#59636e" text-anchor="middle">predicted by the fit (minutes)</text>
+<text transform="translate(50.0,302.0) rotate(-90)" font-size="12" fill="#59636e" text-anchor="middle">actual (minutes)</text>
+<line x1="100.0" y1="492.0" x2="480.0" y2="112.0" stroke="#59636e" stroke-width="1.5"/>
+<circle cx="165.0" cy="429.7" r="5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<circle cx="198.5" cy="393.2" r="5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<circle cx="235.8" cy="356.7" r="5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<circle cx="225.9" cy="364.3" r="5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<circle cx="292.7" cy="295.9" r="5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<circle cx="271.6" cy="329.4" r="5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<circle cx="341.6" cy="262.5" r="5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<circle cx="324.5" cy="259.4" r="5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<circle cx="405.9" cy="192.6" r="5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<circle cx="344.6" cy="256.4" r="5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<circle cx="411.0" cy="162.2" r="5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<circle cx="477.8" cy="113.5" r="5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="401.0" y="166.2" font-size="12" fill="#1f2328" text-anchor="end" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">Ride 11: 217 min, predicted 205</text>
+<line x1="290.0" y1="436.0" x2="312.0" y2="436.0" stroke="#59636e" stroke-width="1.5"/>
+<text x="320.0" y="440.0" font-size="12" fill="#59636e">actual = predicted</text>
+<rect x="290.0" y="452.0" width="22.0" height="10.0" fill="#59636e" fill-opacity="0.12"/>
+<text x="320.0" y="462.0" font-size="12" fill="#59636e">±4.4% typical error</text>
+<text x="550.0" y="94.0" font-size="13" fill="#1f2328" font-weight="600">Leave-one-out error of each ride</text>
+<rect x="751.7" y="112.0" width="96.7" height="380.0" fill="#59636e" fill-opacity="0.12"/>
+<line x1="690.0" y1="112.0" x2="690.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="690.0" y="510.0" font-size="12" fill="#59636e" text-anchor="middle">−10%</text>
+<line x1="745.0" y1="112.0" x2="745.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="745.0" y="510.0" font-size="12" fill="#59636e" text-anchor="middle">−5%</text>
+<line x1="800.0" y1="112.0" x2="800.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="800.0" y="510.0" font-size="12" fill="#59636e" text-anchor="middle">0</text>
+<line x1="855.0" y1="112.0" x2="855.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="855.0" y="510.0" font-size="12" fill="#59636e" text-anchor="middle">+5%</text>
+<line x1="910.0" y1="112.0" x2="910.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
+<text x="910.0" y="510.0" font-size="12" fill="#59636e" text-anchor="middle">+10%</text>
+<line x1="690.0" y1="492.0" x2="910.0" y2="492.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="800.0" y="530.0" font-size="12" fill="#59636e" text-anchor="middle">actual − predicted, % of ride time</text>
+<line x1="800.0" y1="112.0" x2="800.0" y2="492.0" stroke="#59636e" stroke-width="1"/>
+<text x="550.0" y="131.8" font-size="12" fill="#1f2328">Ride 1</text>
+<text x="606.0" y="131.8" font-size="12" fill="#59636e">8 mi, 100 ft</text>
+<line x1="800.0" y1="127.8" x2="751.4" y2="127.8" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="751.4" cy="127.8" r="4.5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="550.0" y="163.5" font-size="12" fill="#1f2328">Ride 2</text>
+<text x="606.0" y="163.5" font-size="12" fill="#59636e">10 mi, 600 ft</text>
+<line x1="800.0" y1="159.5" x2="802.8" y2="159.5" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="802.8" cy="159.5" r="4.5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="550.0" y="195.2" font-size="12" fill="#1f2328">Ride 3</text>
+<text x="606.0" y="195.2" font-size="12" fill="#59636e">12 mi, 1,200 ft</text>
+<line x1="800.0" y1="191.2" x2="795.7" y2="191.2" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="795.7" cy="191.2" r="4.5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="550.0" y="226.8" font-size="12" fill="#1f2328">Ride 4</text>
+<text x="606.0" y="226.8" font-size="12" fill="#59636e">15 mi, 300 ft</text>
+<line x1="800.0" y1="222.8" x2="816.7" y2="222.8" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="816.7" cy="222.8" r="4.5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="550.0" y="258.5" font-size="12" fill="#1f2328">Ride 5</text>
+<text x="606.0" y="258.5" font-size="12" fill="#59636e">18 mi, 1,500 ft</text>
+<line x1="800.0" y1="254.5" x2="820.6" y2="254.5" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="820.6" cy="254.5" r="4.5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="550.0" y="290.2" font-size="12" fill="#1f2328">Ride 6</text>
+<text x="606.0" y="290.2" font-size="12" fill="#59636e">20 mi, 500 ft</text>
+<line x1="800.0" y1="286.2" x2="729.3" y2="286.2" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="729.3" cy="286.2" r="4.5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="550.0" y="321.8" font-size="12" fill="#1f2328">Ride 7</text>
+<text x="606.0" y="321.8" font-size="12" fill="#59636e">22 mi, 2,000 ft</text>
+<line x1="800.0" y1="317.8" x2="730.8" y2="317.8" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="730.8" cy="317.8" r="4.5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="550.0" y="353.5" font-size="12" fill="#1f2328">Ride 8</text>
+<text x="606.0" y="353.5" font-size="12" fill="#59636e">25 mi, 900 ft</text>
+<line x1="800.0" y1="349.5" x2="845.4" y2="349.5" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="845.4" cy="349.5" r="4.5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="550.0" y="385.2" font-size="12" fill="#1f2328">Ride 9</text>
+<text x="606.0" y="385.2" font-size="12" fill="#59636e">28 mi, 2,500 ft</text>
+<line x1="800.0" y1="381.2" x2="768.7" y2="381.2" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="768.7" cy="381.2" r="4.5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="550.0" y="416.8" font-size="12" fill="#1f2328">Ride 10</text>
+<text x="606.0" y="416.8" font-size="12" fill="#59636e">30 mi, 400 ft</text>
+<line x1="800.0" y1="412.8" x2="719.7" y2="412.8" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="719.7" cy="412.8" r="4.5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="550.0" y="448.5" font-size="12" fill="#1f2328">Ride 11</text>
+<text x="606.0" y="448.5" font-size="12" fill="#59636e">32 mi, 1,800 ft</text>
+<line x1="800.0" y1="444.5" x2="875.3" y2="444.5" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="875.3" cy="444.5" r="4.5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="550.0" y="480.2" font-size="12" fill="#1f2328">Ride 12</text>
+<text x="606.0" y="480.2" font-size="12" fill="#59636e">35 mi, 3,000 ft</text>
+<line x1="800.0" y1="476.2" x2="803.2" y2="476.2" stroke="#1f6feb" stroke-width="2"/>
+<circle cx="803.2" cy="476.2" r="4.5" fill="#1f6feb" stroke="#ffffff" stroke-width="2"/>
+<text x="854.3" y="131.8" font-size="12" fill="#59636e">RMS 4.4%</text>
+<text x="32.0" y="562.0" font-size="13" fill="#1f2328">Fit: a = 5.04 min per flat mile (standard error 0.16), b = 2.40 min per 100 ft climbed (standard error 0.25).</text>
+<text x="32.0" y="582.0" font-size="13" fill="#1f2328">Leave-one-out error: RMSE 6.9 min; RMS relative error 4.4% of ride time.</text>
+</g>
+</svg>
