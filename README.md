@@ -17,17 +17,6 @@ Standard library only, with no network access. It reads GPX files and BRouter-st
 - **Builds BRouter links.** From a route's points or from coordinates, it builds a brouter-web link for viewing and editing, and a BRouter server request whose GeoJSON answer carries the way tags.
 - **Fits into scripts.** Every analysis command can print text or `--json`. Exit codes are 0 when nothing needs attention, 1 when something is flagged or differs (or most of the route has no way tags to screen), and 2 on errors.
 
-## My part
-
-I owned this project end to end: the spec, the design calls and the review. Claude Code wrote most of the code under my direction.
-
-- **Caught a loop that wasn't:** in a router's web viewer I spotted a planned loop that the router had quietly turned into an out-and-back, and had every route re-checked. That's why the tool compares the shapes of plan and route, not their lengths, and names the stretches where they part.
-- **Set the difficulty ceiling:** easy and easy-to-intermediate trails only, so the screen's default limit is mtb:scale 1 and every stretch above it is flagged with its mile range.
-- **Specified the pace model:** ride time from recorded rides, depending on both distance and climbing, fitted to the rider's own rides instead of a fixed speed.
-- **Decided a clean tag screen is not a clearance:** the README says to check a heatmap or recent trip reports before riding an unfamiliar stretch.
-
-The repository contains only synthetic example data.
-
 ## Quick start
 
 From a clone of this repository (Python 3.9 to 3.13, nothing to install):
@@ -147,6 +136,10 @@ Each command is run as `python3 -m route_planner <command>`. The true climbing f
 - [route_planner/surface.py](route_planner/surface.py): surface classes and the limit rules.
 - [route_planner/synthetic.py](route_planner/synthetic.py): how the example routes and rides are generated, and what the truth is.
 - [tests/test_cli.py](tests/test_cli.py): re-runs every recorded example command.
+
+## Credits
+
+Designed by me, built with Claude Code. The repository contains only synthetic example data.
 
 ## License
 
