@@ -141,6 +141,8 @@ Each command is run as `python3 -m route_planner <command>`. The true climbing f
 
 Designed by me, built with Claude Code. The repository contains only synthetic example data.
 
+More projects: [github.com/peter-weiss-ai](https://github.com/peter-weiss-ai).
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
