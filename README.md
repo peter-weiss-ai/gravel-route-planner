@@ -6,7 +6,7 @@ A command-line tool that checks a planned gravel or easy-trail bike route before
 
 ![brouter-web showing a 42.9 km demo loop on an OpenStreetMap map near Emporia, Kansas, drawn for the walkthrough with this tool's link command](docs/images/map.png)
 
-**[A one-minute walkthrough →](docs/DEMO.md)**
+**[See the map and the charts →](docs/DEMO.md)**
 
 **Measured on synthetic routes and rides with known answers:** the pace fit recovers 5.04 minutes per flat mile (true 5.0) and 2.40 minutes per 100 ft climbed (true 2.5), each within one standard error, with a leave-one-out error of 4.4% of ride time. Smoothing cuts a noisy loop's climbing from 2,044 ft to 1,506 ft against a true 1,502 ft.
 

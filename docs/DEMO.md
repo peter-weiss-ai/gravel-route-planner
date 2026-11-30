@@ -1,4 +1,6 @@
-# A one-minute walkthrough
+# Demo
+
+One loop, planned on a map and then checked three ways: climbing counted after the elevation is smoothed, moving time predicted from past rides, and what the router left out. The map shows a loop drawn only for this page; the charts use a synthetic example loop and 12 invented rides.
 
 ## 1. Plan a loop and open it in brouter-web
 
