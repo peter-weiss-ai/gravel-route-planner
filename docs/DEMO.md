@@ -18,19 +18,19 @@ python3 -m route_planner link --point 38.4033,-96.1930 --point 38.5065,-96.2615 
 
 ![Elevation profile of the synthetic example loop: raw noisy points, the smoothed profile and the true profile, with a zoom on a flat stretch and the climbing counted along the loop](images/elevation.svg)
 
-Every elevation in the example loop carries up to 1 m of noise. Summing every rise gives 2,044 ft of climbing, while the smoothed count gives 1,506 ft against a true 1,502 ft.
+Every elevation in the example loop carries up to 1 m of noise, and summing every rise counts that noise as climbing: 2,044 ft, while the smoothed count gives 1,506 ft against a true 1,502 ft.
 
 ## 3. Predict moving time from your own rides
 
 ![Predicted against actual moving time for 12 invented rides, and each ride's error when it is left out of the fit](images/pace.svg)
 
-`fit` learns minutes per flat mile and minutes per 100 ft climbed from past rides. On 12 invented rides it finds both terms within one standard error, and its leave-one-out error is 4.4% of ride time.
+`fit` learns minutes per flat mile and minutes per 100 ft climbed from past rides. On 12 invented rides it finds both terms within one standard error of the true values, and when each ride is predicted from a fit to the other 11 (leave-one-out), the typical miss is 4.4% of ride time.
 
 ## 4. Check what the router changed
 
 ![Plan view of the example loop and its routed version, with the 1.30 mi stretch of the plan that the routed version does not follow highlighted](images/compare.svg)
 
-The routed file is only 0.5% longer than the plan, but `compare` finds that it leaves out 1.30 mi of the plan, including the one stretch flagged as too rough.
+A routing engine turns a plan into a file to ride, and it can quietly go round a section on the way. Here the routed file is only 0.5% longer than the plan, but `compare` finds that it leaves out 1.30 mi of the plan, including the one stretch flagged as too rough.
 
 ## Run it yourself
 
