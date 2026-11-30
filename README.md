@@ -1,16 +1,16 @@
 # Gravel route planner
 
-A command-line tool that checks a planned gravel or easy-trail bike route before the ride: distance and smoothed climbing, a pace model fitted to the rider's own rides, surface and difficulty screening from OpenStreetMap way tags, and a check that a routing engine has not quietly changed the route.
+A command-line tool that checks a planned gravel or easy-trail bike route before the ride: distance and climbing with elevation noise smoothed out, a pace model fitted to the rider's own rides, surface and difficulty screening from the tags OpenStreetMap mappers put on each road and trail (way tags, such as `surface=gravel`), and a check that a routing engine has not quietly changed the route.
 
 [![tests](https://github.com/peter-weiss-ai/gravel-route-planner/actions/workflows/tests.yml/badge.svg)](https://github.com/peter-weiss-ai/gravel-route-planner/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Python 3.9 to 3.13](https://img.shields.io/badge/python-3.9%20to%203.13-blue.svg)
 
-![brouter-web showing a 42.9 km demo loop on an OpenStreetMap map near Emporia, Kansas, drawn for the walkthrough with this tool's link command](docs/images/map.png)
+![A 42.9 km demo loop near Emporia, Kansas, open in brouter-web, a free online route planner, from a link built by this tool's link command for the walkthrough](docs/images/map.png)
 
 **[See the map and the charts →](docs/DEMO.md)**
 
-**Measured on synthetic routes and rides with known answers:** the pace fit recovers 5.04 minutes per flat mile (true 5.0) and 2.40 minutes per 100 ft climbed (true 2.5), each within one standard error, with a leave-one-out error of 4.4% of ride time. Smoothing cuts a noisy loop's climbing from 2,044 ft to 1,506 ft against a true 1,502 ft.
+**Measured on synthetic routes and rides with known answers:** the pace fit recovers 5.04 minutes per flat mile (true 5.0) and 2.40 minutes per 100 ft climbed (true 2.5), each within one standard error, and when each ride is predicted from a fit to the other rides (leave-one-out), the typical miss is 4.4% of ride time. Smoothing cuts a noisy loop's climbing from 2,044 ft to 1,506 ft against a true 1,502 ft; without it, the noise on every elevation point counts as climbing.
 
-Standard library only, with no network access. It reads GPX files and BRouter-style GeoJSON, and it is not affiliated with BRouter or OpenStreetMap.
+Standard library only, with no network access. It reads GPX files (the usual route file format) and BRouter-style GeoJSON, and it is not affiliated with BRouter or OpenStreetMap.
 
 ## What it does
 
