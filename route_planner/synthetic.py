@@ -1,7 +1,7 @@
 """Synthetic example routes and rides, generated in code.
 
 Everything here is made up. The routes sit around a made-up point in the open
-Atlantic Ocean, near 0.2 N 0.3 E, hundreds of kilometres from any land, so no
+Atlantic Ocean, near 0.2 N 0.3 E, hundreds of kilometers from any land, so no
 real trail or road is described. The rides are invented numbers drawn from a
 known pace model plus noise, so a fit can be checked against the truth.
 
@@ -57,7 +57,7 @@ ROUTED_TAGS: Stretches = (
     (0.80, 0.92, {"highway": "tertiary", "surface": "asphalt"}),
     (0.92, 1.00, {"highway": "residential", "surface": "asphalt"}),
 )
-DETOUR = (0.345, 0.435, 450.0)  # the router's way round the rough section: from, to, bulge in metres
+DETOUR = (0.345, 0.435, 450.0)  # the router's way round the rough section: from, to, bulge in meters
 OUT_AND_BACK_TAGS: Stretches = (
     (0.0, 800.0, {"highway": "residential", "surface": "asphalt"}),
     (800.0, 6400.0, {"highway": "track", "tracktype": "grade2", "surface": "gravel"}),
@@ -90,7 +90,7 @@ def smoothstep(x: float) -> float:
 
 
 def loop_elevation(f: float) -> float:
-    """Noise-free elevation in metres at fraction ``f`` of the loop."""
+    """Noise-free elevation in meters at fraction ``f`` of the loop."""
     e = 400.0
     e += 260.0 * smoothstep((f - 0.10) / 0.15)  # main climb, about 6%
     e += 18.0 * math.sin(2 * math.pi * (f - 0.25) / 0.05) * (0.25 <= f <= 0.40)  # rolling section
@@ -101,7 +101,7 @@ def loop_elevation(f: float) -> float:
 
 
 def out_and_back_elevation(s: float) -> float:
-    """Noise-free elevation in metres at ``s`` metres out from the start."""
+    """Noise-free elevation in meters at ``s`` meters out from the start."""
     return (
         300.0
         + 60.0 * smoothstep((s - 1000.0) / 5000.0)
@@ -213,7 +213,7 @@ def example_loop_routed(seed: int = 11) -> SyntheticRoute:
             j += 1
         fr.append(cum[j] / total)
     true_ele = [loop_elevation(f) + (25.0 * math.sin(math.pi * (f - f0) / (f1 - f0)) if f0 < f < f1 else 0.0) for f in fr]
-    ele = [round(e * 4) / 4 for e in true_ele]  # BRouter reports quarter metres
+    ele = [round(e * 4) / 4 for e in true_ele]  # BRouter reports quarter meters
     seg_tags = [_tags_at(ROUTED_TAGS, (a + b) / 2) for a, b in zip(fr, fr[1:])]
     pts[-1] = pts[0]
     latlons = [proj.to_latlon(x, y) for x, y in pts]

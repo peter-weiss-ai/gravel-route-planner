@@ -25,7 +25,7 @@ Example loop (synthetic)
     6 to 10%         2.1 mi   11%  ######
     10% and up       0.0 mi    0%
 
-  Smoothing: resampled every 20 m, 100 m centred moving average, 3 m hysteresis on gain and loss.
+  Smoothing: resampled every 20 m, 100 m centered moving average, 3 m hysteresis on gain and loss.
 [exit code 0]
 
 $ python3 -m route_planner screen examples/example-loop.gpx
@@ -113,7 +113,7 @@ Example out-and-back (synthetic)
     6 to 10%         0.2 mi    2%  #
     10% and up       0.2 mi    2%  #
 
-  Smoothing: resampled every 20 m, 100 m centred moving average, 3 m hysteresis on gain and loss.
+  Smoothing: resampled every 20 m, 100 m centered moving average, 3 m hysteresis on gain and loss.
 [exit code 0]
 
 $ python3 -m route_planner screen examples/example-out-and-back.gpx

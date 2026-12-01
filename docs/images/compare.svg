@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="530" viewBox="0 0 960 530" role="img" aria-labelledby="title desc">
 <title id="title">The routed file leaves the plan</title>
-<desc id="desc">Plan view of the synthetic example loop and the version a router returned, drawn with the tool's own projection, with the stretch where they part highlighted and labelled as the compare command reports it.</desc>
+<desc id="desc">Plan view of the synthetic example loop and the version a router returned, drawn with the tool's own projection, with the stretch where they part highlighted and labeled as the compare command reports it.</desc>
 <defs><clipPath id="whole"><rect x="32.0" y="132.0" width="392.0" height="300.0"/></clipPath><clipPath id="detail"><rect x="444.0" y="132.0" width="484.0" height="300.0"/></clipPath></defs>
 <rect x="0.5" y="0.5" width="959" height="529" rx="6" fill="#ffffff" stroke="#d0d7de"/>
 <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">

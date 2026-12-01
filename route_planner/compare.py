@@ -2,7 +2,7 @@
 
 A routing engine asked to rebuild a planned route from a few waypoints can
 quietly take a different way round a rough, private or closed section. The
-comparison samples each route every few metres and finds the distance from
+comparison samples each route every few meters and finds the distance from
 every sample to the other route's line. Stretches farther away than the
 threshold are reported, together with the length difference.
 """
@@ -51,11 +51,11 @@ def _cum_xy(line: Sequence[Tuple[float, float]]) -> List[float]:
 
 
 def sample_line(line: Sequence[Tuple[float, float]], step: float) -> List[Tuple[float, float, float]]:
-    """Points every ``step`` metres along a projected line, as (x, y, distance).
+    """Points every ``step`` meters along a projected line, as (x, y, distance).
 
     The route's length limit is checked on great-circle distance, but the
     projected line can be far longer (near a pole a short hop spans many
-    projected kilometres), so the number of samples is capped here too.
+    projected kilometers), so the number of samples is capped here too.
     """
     cum = _cum_xy(line)
     total = cum[-1]
@@ -200,7 +200,7 @@ def off_track(
     Returns the stretches, the share of samples within the threshold and the
     largest distance seen (``math.inf`` if beyond the search cap).
 
-    A sample ``m`` metres (along the samples) from the last searched one is
+    A sample ``m`` meters (along the samples) from the last searched one is
     at least ``bound - m`` from the other route. While that stays above the
     index's reach, the sample is beyond the reach without a search, and the
     distances are exactly those that searching every sample would give. This

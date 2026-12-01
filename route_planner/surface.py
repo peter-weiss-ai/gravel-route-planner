@@ -105,7 +105,7 @@ def parse_mtb_scale(value: str) -> Optional[float]:
     ``"2"`` -> 2.0, ``"1+"`` -> 1.5 and ``"1-"`` -> 0.5. A range (``"1-2"``)
     or a list (``"1;2"``) gives its hardest grade, so a stretch is never
     passed on its easiest reading. Anything else, such as ``"2 or 3"`` or
-    ``"7"``, is unreadable and gets reported as unrecognised, not as fine.
+    ``"7"``, is unreadable and gets reported as unrecognized, not as fine.
     """
     parts = re.split(r"[;,/]", value or "")
     grades: List[float] = []
@@ -207,7 +207,7 @@ class ScreenResult:
     assumed_m: Dict[str, float]
     untagged_m: float
     flagged: List[Stretch]
-    unrecognised: List[str] = field(default_factory=list)
+    unrecognized: List[str] = field(default_factory=list)
 
     @property
     def flagged_m(self) -> float:
@@ -222,7 +222,7 @@ def screen(route: Route, limits: Optional[Limits] = None) -> ScreenResult:
     assumed_m = {c: 0.0 for c in CLASSES}
     untagged = 0.0
     flagged: List[Stretch] = []
-    unrecognised = set()
+    unrecognized = set()
     for i, tags in enumerate(route.seg_tags):
         a, b = cum[i], cum[i + 1]
         length = b - a
@@ -235,10 +235,10 @@ def screen(route: Route, limits: Optional[Limits] = None) -> ScreenResult:
             continue
         for key, scale in (("smoothness", SMOOTHNESS), ("tracktype", TRACKTYPE), ("sac_scale", SAC_SCALE)):
             if key in tags and tags[key] not in scale:
-                unrecognised.add(f"{key}={tags[key]}")
+                unrecognized.add(f"{key}={tags[key]}")
         for key in ("mtb:scale", "mtb:scale:imba"):
             if key in tags and parse_mtb_scale(tags[key]) is None:
-                unrecognised.add(f"{key}={tags[key]}")
+                unrecognized.add(f"{key}={tags[key]}")
         reasons = check(tags, limits)
         if not reasons:
             continue
@@ -247,4 +247,4 @@ def screen(route: Route, limits: Optional[Limits] = None) -> ScreenResult:
             last.end_m = b
         else:
             flagged.append(Stretch(a, b, reasons, dict(tags)))
-    return ScreenResult(cum[-1], class_m, assumed_m, untagged, flagged, sorted(unrecognised))
+    return ScreenResult(cum[-1], class_m, assumed_m, untagged, flagged, sorted(unrecognized))

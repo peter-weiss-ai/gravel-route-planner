@@ -112,7 +112,7 @@ class ScreenTest(unittest.TestCase):
         self.assertEqual(len(res.flagged), 1)
         self.assertAlmostEqual(res.flagged[0].start_m, 300, delta=0.5)
         self.assertAlmostEqual(res.flagged[0].length_m, 200, delta=0.5)
-        self.assertEqual(res.unrecognised, ["smoothness=silky"])
+        self.assertEqual(res.unrecognized, ["smoothness=silky"])
 
     def test_unreadable_mtb_scale_is_reported_not_passed(self):
         xy = straight_xy(300, 100)
@@ -122,7 +122,7 @@ class ScreenTest(unittest.TestCase):
         res = screen(route_from_xy(xy, seg_tags=tags))
         self.assertEqual(len(res.flagged), 1)
         self.assertEqual(len(res.flagged[0].reasons), 2)  # the range and the access tag
-        self.assertEqual(res.unrecognised, ["mtb:scale=2 or 3"])
+        self.assertEqual(res.unrecognized, ["mtb:scale=2 or 3"])
 
     def test_example_routes(self):
         loop = screen(load_route(os.path.join(EXAMPLES, "example-loop.gpx")))

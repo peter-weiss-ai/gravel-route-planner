@@ -2,9 +2,9 @@
 
 Method, in order:
 
-1. Resample the profile every ``RESAMPLE_M`` metres along the route by linear
+1. Resample the profile every ``RESAMPLE_M`` meters along the route by linear
    interpolation, so dense and sparse parts of a file weigh the same.
-2. Smooth with a centred moving average over ``SMOOTH_WINDOW_M`` metres
+2. Smooth with a centered moving average over ``SMOOTH_WINDOW_M`` meters
    (shorter at the ends of the route).
 3. Count gain and loss with a ``HYSTERESIS_M`` hysteresis: the profile has to
    reverse by at least that much before a new climb or descent starts, so
@@ -12,7 +12,7 @@ Method, in order:
    one turning point to the next, so real climbs are counted in full.
 
 Grades come from the smoothed profile. A sustained climb is a stretch where
-the grade over a centred ``CLIMB_WINDOW_M`` window stays at or above
+the grade over a centered ``CLIMB_WINDOW_M`` window stays at or above
 ``CLIMB_MIN_GRADE``, allowing easier breaks shorter than ``CLIMB_WINDOW_M``.
 """
 
@@ -95,7 +95,7 @@ def fill_missing(cum: Sequence[float], ele: Sequence[Optional[float]]) -> Option
 
 
 def resample(cum: Sequence[float], values: Sequence[float], step: float = RESAMPLE_M) -> Tuple[List[float], List[float]]:
-    """Values at every ``step`` metres from 0 to the end (end included)."""
+    """Values at every ``step`` meters from 0 to the end (end included)."""
     total = cum[-1]
     n = int(total // step)
     dists = [i * step for i in range(n + 1)]
@@ -114,7 +114,7 @@ def resample(cum: Sequence[float], values: Sequence[float], step: float = RESAMP
 
 
 def moving_average(values: Sequence[float], half_width: int) -> List[float]:
-    """Centred moving average with a window of ``2 * half_width + 1`` samples."""
+    """Centered moving average with a window of ``2 * half_width + 1`` samples."""
     n = len(values)
     if half_width <= 0 or n == 0:
         return list(values)

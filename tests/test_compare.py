@@ -119,7 +119,7 @@ class SegmentIndexTest(unittest.TestCase):
         self.assertEqual([round(p[2], 6) for p in s], [0.0, 10.0, 20.0, 30.0, 35.0])
 
     def test_a_route_near_a_pole_is_refused_quickly(self):
-        # A few metres of great-circle distance per hop, but each hop crosses
+        # A few meters of great-circle distance per hop, but each hop crosses
         # the whole projected map: 45 KB of GPX once took 30 s and 1.9 GB.
         pts = [(89.0, 0.0), (89.4, 0.0), (89.8, 0.0)]
         pts += [(89.99999, lon) for _ in range(320) for lon in (0.0, 90.0, 180.0, -90.0)]

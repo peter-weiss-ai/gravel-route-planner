@@ -10,7 +10,7 @@ Two sources of OpenStreetMap way tags are understood:
   a header row (Longitude, Latitude, Elevation, Distance, ..., WayTags, ...)
   and one row per stretch with constant tags. Longitude and Latitude are
   millionths of a degree and mark the end of the stretch; Distance is the
-  stretch length in metres; WayTags is a space-separated ``key=value`` list.
+  stretch length in meters; WayTags is a space-separated ``key=value`` list.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ MAX_JUMP_M = 50_000.0
 # and shape checks sample can be far longer, so compare.sample_line refuses a
 # projected length over twice this.
 MAX_ROUTE_M = 1_000_000.0
-# Elevations outside this range (metres) are treated as missing.
+# Elevations outside this range (meters) are treated as missing.
 MIN_ELE_M = -500.0
 MAX_ELE_M = 9000.0
 
@@ -318,7 +318,7 @@ def _parse_geojson(data: bytes, path: str) -> Route:
 
 
 def _num(value) -> Optional[str]:
-    """Normalise a JSON number or numeric string for _coord/_ele."""
+    """Normalize a JSON number or numeric string for _coord/_ele."""
     if isinstance(value, bool) or value is None:
         return None
     return str(value)
@@ -365,7 +365,7 @@ def _apply_messages(points: List[TrackPoint], seg_tags: list, messages: list, pa
         last_tags = tags
         if prev >= n - 1:
             break
-    # Distances in the table are rounded per link, so a few metres can be left
+    # Distances in the table are rounded per link, so a few meters can be left
     # over at the end; give them the last stretch's tags.
     if 0 < prev < n - 1 and cum[-1] - cum[prev] <= max(25.0, 0.01 * cum[-1]):
         for s in range(prev, n - 1):
@@ -378,7 +378,7 @@ def _match_forward(points: List[TrackPoint], row: list, i_lat: int, i_lon: int, 
         lon = float(row[i_lon]) / 1e6
     except (TypeError, ValueError, IndexError, OverflowError):
         return None
-    tol = 5e-6  # about half a metre
+    tol = 5e-6  # about half a meter
     for j in range(start, len(points)):
         p = points[j]
         if abs(p.lat - lat) <= tol and abs(p.lon - lon) <= tol:

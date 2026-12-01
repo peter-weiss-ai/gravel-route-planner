@@ -68,22 +68,22 @@ def printable(text: str) -> str:
 # --- formatting helpers -----------------------------------------------------
 
 
-def mi(metres: float) -> str:
-    return f"{metres / M_PER_MILE:.1f} mi"
+def mi(meters: float) -> str:
+    return f"{meters / M_PER_MILE:.1f} mi"
 
 
-def mi_km(metres: float) -> str:
-    return f"{metres / M_PER_MILE:.1f} mi ({metres / 1000:.1f} km)"
+def mi_km(meters: float) -> str:
+    return f"{meters / M_PER_MILE:.1f} mi ({meters / 1000:.1f} km)"
 
 
-def ft(metres: float) -> str:
-    return f"{metres / M_PER_FOOT:,.0f} ft"
+def ft(meters: float) -> str:
+    return f"{meters / M_PER_FOOT:,.0f} ft"
 
 
-def short_dist(metres: float) -> str:
-    if math.isinf(metres):
+def short_dist(meters: float) -> str:
+    if math.isinf(meters):
         return f"more than {SEARCH_CAP_M / 1000:g} km"
-    return f"{metres:,.0f} m" if metres < 1000 else mi(metres)
+    return f"{meters:,.0f} m" if meters < 1000 else mi(meters)
 
 
 def mile_range(start_m: float, end_m: float) -> str:
@@ -216,7 +216,7 @@ def analyze_text(d: dict) -> List[str]:
     m = e["method"]
     out.append("")
     out.append(
-        f"  Smoothing: resampled every {m['resample_m']:g} m, {m['moving_average_m']:g} m centred moving "
+        f"  Smoothing: resampled every {m['resample_m']:g} m, {m['moving_average_m']:g} m centered moving "
         f"average, {m['hysteresis_m']:g} m hysteresis on gain and loss."
     )
     return out
@@ -249,7 +249,7 @@ def _screen_dict(route: Route, res: ScreenResult, limits: Limits) -> dict:
             for f in res.flagged
         ],
         "flagged_m": res.flagged_m,
-        "unrecognised_values": res.unrecognised,
+        "unrecognized_values": res.unrecognized,
     }
 
 
@@ -278,8 +278,8 @@ def screen_text(d: dict) -> List[str]:
         for f in flagged:
             out.append(f"    {mile_range(f['start_m'], f['end_m'])}: " + "; ".join(f["reasons"]))
             out.append("      tags: " + format_waytags(f["tags"]))
-    if d["unrecognised_values"]:
-        out.append("  Values not on the scales this tool knows (not checked): " + ", ".join(d["unrecognised_values"]))
+    if d["unrecognized_values"]:
+        out.append("  Values not on the scales this tool knows (not checked): " + ", ".join(d["unrecognized_values"]))
     if d["mostly_unscreened"]:
         out.append(
             f"  {pct(d['untagged_share'])} of the route has no way tags, so most of it could not be screened."
@@ -549,7 +549,7 @@ def _non_negative(text: str) -> float:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python3 -m route_planner",
-        description="Analyse gravel and trail bike routes: distance and climbing, a personal pace "
+        description="Analyze gravel and trail bike routes: distance and climbing, a personal pace "
         "model, surface and difficulty screening from OpenStreetMap way tags, a planned-versus-routed "
         "integrity check and BRouter links. Reads GPX and BRouter-style GeoJSON. No network access.",
         epilog="Exit codes: 0 nothing to flag; 1 something flagged or different, or most of the route "
@@ -584,7 +584,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("planned", help="the planned route (GPX or GeoJSON)")
     p.add_argument("routed", help="the version a routing engine returned (GPX or GeoJSON)")
     p.add_argument("--threshold-m", type=_positive, default=DEFAULT_THRESHOLD_M,
-                   help=f"how far apart counts as off track, in metres (default {DEFAULT_THRESHOLD_M:g})")
+                   help=f"how far apart counts as off track, in meters (default {DEFAULT_THRESHOLD_M:g})")
     p.add_argument("--min-stretch-m", type=_non_negative, default=DEFAULT_MIN_STRETCH_M,
                    help=f"ignore off-track stretches shorter than this (default {DEFAULT_MIN_STRETCH_M:g} m)")
     p.add_argument("--length-tolerance-pct", type=_non_negative, default=100 * DEFAULT_LENGTH_TOLERANCE,

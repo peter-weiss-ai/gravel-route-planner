@@ -1,6 +1,6 @@
 # Example files
 
-Everything in this folder is synthetic. `route_planner/synthetic.py` generates it, and `python3 -m route_planner demo-files <folder>` writes the same bytes again into a new or empty folder (with `--force` it overwrites files of the same names). The routes run round a made-up point in the open Atlantic Ocean, near 0.2 N 0.3 E, hundreds of kilometres from any land, so they describe no real trail or road. The rides are invented.
+Everything in this folder is synthetic. `route_planner/synthetic.py` generates it, and `python3 -m route_planner demo-files <folder>` writes the same bytes again into a new or empty folder (with `--force` it overwrites files of the same names). The routes run round a made-up point in the open Atlantic Ocean, near 0.2 N 0.3 E, hundreds of kilometers from any land, so they describe no real trail or road. The rides are invented.
 
 | File | What it is |
 | --- | --- |

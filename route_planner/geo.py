@@ -1,6 +1,6 @@
 """Distance and projection helpers on a spherical Earth.
 
-Ride-sized areas (tens of kilometres) are small enough that a local
+Ride-sized areas (tens of kilometers) are small enough that a local
 equirectangular projection keeps distances within a fraction of a percent of
 the great-circle value, which is far below the noise in GPS or map data.
 """
@@ -20,7 +20,7 @@ class RouteError(Exception):
 
 
 def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Great-circle distance in metres between two points given in degrees."""
+    """Great-circle distance in meters between two points given in degrees."""
     p1 = math.radians(lat1)
     p2 = math.radians(lat2)
     dp = p2 - p1
@@ -35,7 +35,7 @@ def _wrap_lon(dlon: float) -> float:
 
 
 class LocalProjection:
-    """Equirectangular projection to metres around a reference point."""
+    """Equirectangular projection to meters around a reference point."""
 
     def __init__(self, lat0: float, lon0: float) -> None:
         self.lat0 = lat0
@@ -45,11 +45,11 @@ class LocalProjection:
 
     @classmethod
     def around(cls, latlons: Sequence[Tuple[float, float]]) -> "LocalProjection":
-        """Projection centred on the bounding box of the given points."""
+        """Projection centered on the bounding box of the given points."""
         lats = [p[0] for p in latlons]
         lons = [p[1] for p in latlons]
         lat0 = (min(lats) + max(lats)) / 2
-        # Centre longitudes relative to the first point so a route that
+        # Center longitudes relative to the first point so a route that
         # crosses the antimeridian does not average to the wrong side.
         ref = lons[0]
         rel = [_wrap_lon(lon - ref) for lon in lons]
@@ -64,7 +64,7 @@ class LocalProjection:
 
 
 def cumulative_m(latlons: Sequence[Tuple[float, float]]) -> list:
-    """Cumulative great-circle distance in metres at each point (first is 0)."""
+    """Cumulative great-circle distance in meters at each point (first is 0)."""
     out = [0.0]
     for (la1, lo1), (la2, lo2) in zip(latlons, latlons[1:]):
         out.append(out[-1] + haversine_m(la1, lo1, la2, lo2))
@@ -72,7 +72,7 @@ def cumulative_m(latlons: Sequence[Tuple[float, float]]) -> list:
 
 
 def point_segment_m(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
-    """Distance from point P to segment AB in projected metres."""
+    """Distance from point P to segment AB in projected meters."""
     dx = bx - ax
     dy = by - ay
     seg2 = dx * dx + dy * dy

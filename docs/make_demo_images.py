@@ -115,7 +115,7 @@ class Svg:
         return name
 
     def swatch(self, x: float, y: float, color: str, width: float, label: str, opacity: Optional[float] = None) -> float:
-        """A short line in a series colour followed by its label; returns the x after it."""
+        """A short line in a series color followed by its label; returns the x after it."""
         extra = f' stroke-opacity="{opacity:g}"' if opacity is not None else ""
         self.add(f'<line x1="{num(x)}" y1="{num(y - 4)}" x2="{num(x + 22)}" y2="{num(y - 4)}" stroke="{color}" '
                  f'stroke-width="{width:g}"{extra}/>')
@@ -200,7 +200,7 @@ def axes(svg: Svg, x0: float, y0: float, w: float, h: float, xticks, yticks, sx,
 
 
 def spread(ys: List[float], gap: float) -> List[float]:
-    """Move label positions apart so neighbours are at least ``gap`` apart (order kept)."""
+    """Move label positions apart so neighbors are at least ``gap`` apart (order kept)."""
     order = sorted(range(len(ys)), key=lambda i: ys[i])
     out = list(ys)
     for a, b in zip(order, order[1:]):
@@ -209,8 +209,8 @@ def spread(ys: List[float], gap: float) -> List[float]:
     return out
 
 
-def ft(metres: float) -> str:
-    return f"{metres / M_PER_FOOT:,.0f} ft"
+def ft(meters: float) -> str:
+    return f"{meters / M_PER_FOOT:,.0f} ft"
 
 
 def load(path: str) -> Route:
@@ -469,7 +469,7 @@ def compare_svg() -> str:
     skip, add = d["skipped"][0], d["added"][0]
     flag = skip["plan_flags_inside"][0]
 
-    # The same projection compare_routes uses: centred on both routes.
+    # The same projection compare_routes uses: centered on both routes.
     proj = LocalProjection.around([(p.lat, p.lon) for r in (planned, routed) for p in r.points])
     line_a = [proj.to_xy(p.lat, p.lon) for p in planned.points]
     line_b = [proj.to_xy(p.lat, p.lon) for p in routed.points]
@@ -483,7 +483,7 @@ def compare_svg() -> str:
         f"The lengths agree ({100 * d['length_diff_share']:+.1f}%), yet the routed version skips "
         f"{skip['length_m'] / M_PER_MILE:.2f} mi of the plan, including its one flagged stretch. Grid: 1 km.",
         "Plan view of the synthetic example loop and the version a router returned, drawn with the tool's own "
-        "projection, with the stretch where they part highlighted and labelled as the compare command reports it.",
+        "projection, with the stretch where they part highlighted and labeled as the compare command reports it.",
     )
     x = 32
     x = svg.swatch(x, 92, GREY, 6, "Plan", opacity=0.35)
