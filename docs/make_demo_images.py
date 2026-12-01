@@ -372,7 +372,7 @@ def pace_svg() -> str:
     svg = Svg(
         600,
         "A pace model fitted to the rider's own rides",
-        f"{n} invented rides: minutes = {synthetic.TRUE_A:.1f} × miles + {synthetic.TRUE_B:.1f} × "
+        f"{n} generated rides: minutes = {synthetic.TRUE_A:.1f} × miles + {synthetic.TRUE_B:.1f} × "
         f"(feet climbed / 100) plus up to {100 * synthetic.RIDE_NOISE:g}% noise."
         + (" The fit recovers both terms within one standard error." if within else ""),
         "Predicted against actual moving time for the 12 synthetic reference rides, and the leave-one-out error "

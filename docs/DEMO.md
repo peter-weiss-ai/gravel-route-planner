@@ -1,12 +1,12 @@
 # Demo
 
-One loop, planned on a map and then checked three ways: climbing counted after the elevation is smoothed, moving time predicted from past rides, and what the router left out. The map shows a loop drawn only for this page; the charts use a synthetic example loop and 12 invented rides.
+One loop, planned on a map and then checked three ways: climbing counted after the elevation is smoothed, moving time predicted from past rides, and what the router left out. The charts use a generated example loop and 12 rides with known true values.
 
 ## 1. Plan a loop and open it in brouter-web
 
 ![brouter-web showing a 42.9 km demo loop on an OpenStreetMap map near Emporia, Kansas, with the route's distance, travel time and climbing below the map](images/map.png)
 
-`link` turns waypoints into a brouter-web link, where the route can be viewed and edited on the map. This demo loop near Emporia, Kansas was drawn for this walkthrough with:
+`link` turns waypoints into a brouter-web link, where the route can be viewed and edited on the map. The loop was drawn with:
 
 ```
 python3 -m route_planner link --point 38.4033,-96.1930 --point 38.5065,-96.2615 --point 38.4930,-96.1300 --point 38.4033,-96.1930
@@ -22,9 +22,9 @@ Every elevation in the example loop carries up to 1 m of noise, and summing ever
 
 ## 3. Predict moving time from your own rides
 
-![Predicted against actual moving time for 12 invented rides, and each ride's error when it is left out of the fit](images/pace.svg)
+![Predicted against actual moving time for 12 generated rides, and each ride's error when it is left out of the fit](images/pace.svg)
 
-`fit` learns minutes per flat mile and minutes per 100 ft climbed from past rides. On 12 invented rides it finds both terms within one standard error of the true values, and when each ride is predicted from a fit to the other 11 (leave-one-out), the typical miss is 4.4% of ride time.
+`fit` learns minutes per flat mile and minutes per 100 ft climbed from past rides. On 12 generated rides it finds both terms within one standard error of the true values, and when each ride is predicted from a fit to the other 11 (leave-one-out), the typical miss is 4.4% of ride time.
 
 ## 4. Check what the router changed
 

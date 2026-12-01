@@ -10,7 +10,7 @@ A command-line tool that checks a planned gravel or easy-trail bike route before
 
 **Measured on synthetic routes and rides with known answers:** the pace fit recovers 5.04 minutes per flat mile (true 5.0) and 2.40 minutes per 100 ft climbed (true 2.5), each within one standard error, and when each ride is predicted from a fit to the other rides (leave-one-out), the typical miss is 4.4% of ride time. Smoothing cuts a noisy loop's climbing from 2,044 ft to 1,506 ft against a true 1,502 ft; without it, the noise on every elevation point counts as climbing.
 
-Standard library only, with no network access. It reads GPX files (the usual route file format) and BRouter-style GeoJSON, and it is not affiliated with BRouter or OpenStreetMap.
+Standard library only, with no network access. It reads GPX files (the usual route file format) and BRouter-style GeoJSON.
 
 ## What it does
 
@@ -30,7 +30,7 @@ python3 -m route_planner report examples/example-loop.gpx --rides examples/refer
 python3 -m route_planner compare examples/example-loop.gpx examples/example-loop-routed.geojson
 ```
 
-The example files are synthetic: a made-up loop and out-and-back in the open Atlantic Ocean, near 0.2 N 0.3 E, and a set of invented rides (see [examples/README.md](examples/README.md)). The output of the second command, exactly as printed:
+The example files are generated in code with known true values: a loop, an out-and-back and 12 rides (see [examples/README.md](examples/README.md)). The output of the second command, exactly as printed:
 
 ```text
 Route integrity check
@@ -97,7 +97,7 @@ flowchart LR
 - **Report what the tags say, and say what is missing.** Untagged distance is reported as unknown, never as fine, and inferred classes are labeled "assumed". The trade-off is that a sparsely tagged route gets a weak screen, and the output says so.
 - **Compare the shapes, not the lengths.** In the example, the routed version is only 0.5% longer, yet it leaves the plan for 1.30 mi and skips the flagged stretch. A length check alone would pass it. The trade-off is that two parallel roads closer than the threshold (50 m by default) look like the same road.
 - **Standard library only, and no network.** The tool runs on Python 3.9 to 3.13 with nothing to install, and it never sends a route anywhere. The trade-off is that it has no map view and no elevation lookup, and BRouter output has to be fetched by hand.
-- **Synthetic examples generated in code.** The examples and tests show no real route, and the generator knows the truth (the noise-free profile and the pace coefficients), so the tests can check results against it. The trade-off is that the examples are tidier than real recorded tracks, which have gaps, spikes and sparse tagging.
+- **Synthetic examples generated in code.** The generator knows the truth (the noise-free profile and the pace coefficients), so the tests can check results against it. The trade-off is that the examples are tidier than real recorded tracks, which have gaps, spikes and sparse tagging.
 
 ## How I know it works
 
@@ -116,7 +116,7 @@ Measured on the examples, with the command that reproduces each number:
 | --- | --- | --- |
 | Climbing of the noisy loop (true 1,502 ft) | raw 2,044 ft, smoothed 1,506 ft | `analyze examples/example-loop.gpx` |
 | Climbing of the noisy out-and-back (true 669 ft) | raw 1,088 ft, smoothed 664 ft | `analyze examples/example-out-and-back.gpx` |
-| Pace fit on 12 invented rides (true a = 5.0, b = 2.5) | a = 5.04 (standard error 0.16), b = 2.40 (standard error 0.25) | `fit examples/reference-rides.csv` |
+| Pace fit on 12 generated rides (true a = 5.0, b = 2.5) | a = 5.04 (standard error 0.16), b = 2.40 (standard error 0.25) | `fit examples/reference-rides.csv` |
 | Leave-one-out error of that fit | RMSE 6.9 min; RMS relative error 4.4% | `fit examples/reference-rides.csv` |
 
 Each command is run as `python3 -m route_planner <command>`. The true climbing figures come from the noise-free profiles and are printed by `python3 -m route_planner demo-files <folder>`, which writes the example files into a new or empty folder.
@@ -143,7 +143,7 @@ Each command is run as `python3 -m route_planner <command>`. The true climbing f
 
 ## Credits
 
-Designed by me, built with Claude Code. The example data is synthetic, and the map in the walkthrough shows a loop drawn only for the demo.
+Designed by me, built with Claude Code.
 
 More projects: [github.com/peter-weiss-ai](https://github.com/peter-weiss-ai).
 

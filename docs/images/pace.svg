@@ -5,7 +5,7 @@
 <rect x="0.5" y="0.5" width="959" height="599" rx="6" fill="#ffffff" stroke="#d0d7de"/>
 <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
 <text x="32" y="38" font-size="17" font-weight="600" fill="#1f2328">A pace model fitted to the rider's own rides</text>
-<text x="32" y="62" font-size="13" fill="#59636e">12 invented rides: minutes = 5.0 × miles + 2.5 × (feet climbed / 100) plus up to 6% noise. The fit recovers both terms within one standard error.</text>
+<text x="32" y="62" font-size="13" fill="#59636e">12 generated rides: minutes = 5.0 × miles + 2.5 × (feet climbed / 100) plus up to 6% noise. The fit recovers both terms within one standard error.</text>
 <text x="100.0" y="94.0" font-size="13" fill="#1f2328" font-weight="600">Predicted vs actual moving time</text>
 <polygon points="100.0,492.0 480.0,95.3 480.0,128.7" fill="#59636e" fill-opacity="0.12" clip-path="url(#pace)"/>
 <line x1="100.0" y1="492.0" x2="480.0" y2="492.0" stroke="#eaeef2" stroke-width="1"/>
