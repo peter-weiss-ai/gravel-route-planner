@@ -203,7 +203,8 @@ class ModelFileTest(unittest.TestCase):
 
     def test_bad_model_files(self):
         with TempDir() as t:
-            for text in ("not json", "{}", '{"version": 1}', '{"version": 1, "a_min_per_mile": "x"}', "[" * 100000):
+            for text in ("not json", "{}", '{"version": 1}', '{"version": 1, "a_min_per_mile": "x"}', "[" * 100000,
+                         '{"version": 1, "n_rides": ' + "9" * 800_000 + "}"):
                 with self.assertRaises(RouteError):
                     load_model(t.write("m.json", text))
             with self.assertRaises(RouteError):

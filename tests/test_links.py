@@ -47,6 +47,11 @@ class UrlTest(unittest.TestCase):
             brouter_web_url(PTS, layer="a b")
         with self.assertRaises(RouteError):
             brouter_web_url(PTS, base="javascript:alert(1)")
+        for bad in ({"profile": "trekking\n"}, {"base": "https://brouter.de/brouter-web/\n"}):
+            with self.subTest(bad=bad), self.assertRaises(RouteError):
+                brouter_web_url(PTS, **bad)  # $ in a regular expression also matches before a final newline
+        with self.assertRaises(RouteError):
+            brouter_api_url(PTS, base="https://brouter.de/brouter\n")
         with self.assertRaises(RouteError):
             brouter_api_url(PTS, fmt="exe")
         with self.assertRaises(RouteError):

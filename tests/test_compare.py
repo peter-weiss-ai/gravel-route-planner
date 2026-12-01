@@ -118,6 +118,18 @@ class SegmentIndexTest(unittest.TestCase):
         s = sample_line([(0, 0), (35, 0)], 10.0)
         self.assertEqual([round(p[2], 6) for p in s], [0.0, 10.0, 20.0, 30.0, 35.0])
 
+    def test_a_route_near_a_pole_is_refused_quickly(self):
+        # A few metres of great-circle distance per hop, but each hop crosses
+        # the whole projected map: 45 KB of GPX once took 30 s and 1.9 GB.
+        pts = [(89.0, 0.0), (89.4, 0.0), (89.8, 0.0)]
+        pts += [(89.99999, lon) for _ in range(320) for lon in (0.0, 90.0, 180.0, -90.0)]
+        route = Route("polar", [TrackPoint(lat, lon) for lat, lon in pts], [None] * (len(pts) - 1), "polar")
+        started = time.perf_counter()
+        for check in (lambda: route_shape(route), lambda: compare_routes(route, route)):
+            with self.assertRaisesRegex(RouteError, "close to a pole"):
+                check()
+        self.assertLess(time.perf_counter() - started, 2.0)
+
 
 class CompareTest(unittest.TestCase):
     def test_identical_and_reversed_routes_match(self):
@@ -245,6 +257,17 @@ class ShapeTest(unittest.TestCase):
         shape = route_shape(route_from_xy(circle_xy(100, 60)))  # about 630 m round
         self.assertEqual(shape.kind, "loop")
         self.assertLess(shape.start_end_gap_m, 1.0)
+
+    def test_many_laps_of_a_tiny_square_are_classified_quickly(self):
+        # Every sample lands in the same few cells; checking each against all
+        # the others took four times as long for every doubling of the laps.
+        side = (25.0 - 1e-4) / 4
+        square = [(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)]
+        xy = square * int(200_000 / (4 * side)) + [(0.0, 0.0)]
+        started = time.perf_counter()
+        shape = route_shape(route_from_xy(xy))
+        self.assertLess(time.perf_counter() - started, 5.0)  # 19 s without the cap per cell
+        self.assertIn(shape.kind, ("loop", "lollipop", "out-and-back", "point-to-point"))
 
     def test_two_loops_through_one_point_are_not_retracing(self):
         # Both loops pass the shared point heading the same way.

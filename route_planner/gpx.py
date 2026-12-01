@@ -16,7 +16,6 @@ Two sources of OpenStreetMap way tags are understood:
 from __future__ import annotations
 
 import bisect
-import json
 import math
 import os
 import xml.etree.ElementTree as ET
@@ -24,7 +23,7 @@ import xml.parsers.expat
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-from .fileio import read_input_bytes
+from .fileio import load_json, read_input_bytes
 from .geo import RouteError, cumulative_m, haversine_m
 
 MAX_FILE_BYTES = 50 * 1024 * 1024
@@ -32,6 +31,9 @@ MAX_FILE_BYTES = 50 * 1024 * 1024
 # a GPS glitch (recorded tracks sometimes hold a fix at 0,0) or a broken file.
 MAX_JUMP_M = 50_000.0
 # The tool is for single rides; longer inputs are refused rather than run slowly.
+# This is great-circle length. Near a pole the flat projection the comparison
+# and shape checks sample can be far longer, so compare.sample_line refuses a
+# projected length over twice this.
 MAX_ROUTE_M = 1_000_000.0
 # Elevations outside this range (metres) are treated as missing.
 MIN_ELE_M = -500.0
@@ -266,7 +268,7 @@ def _parse_gpx(data: bytes, path: str) -> Route:
 
 def _parse_geojson(data: bytes, path: str) -> Route:
     try:
-        doc = json.loads(data.decode("utf-8-sig"))
+        doc = load_json(data.decode("utf-8-sig"))
     except RecursionError:
         raise RouteError(f"{path}: not valid JSON (nested too deeply)") from None
     except (UnicodeDecodeError, ValueError) as exc:

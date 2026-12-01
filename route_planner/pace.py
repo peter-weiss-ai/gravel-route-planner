@@ -19,7 +19,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import List, Optional
 
-from .fileio import atomic_write_text, read_input_bytes
+from .fileio import atomic_write_text, load_json, read_input_bytes
 from .geo import RouteError
 
 MODEL_VERSION = 1
@@ -373,7 +373,7 @@ def load_model(path: str) -> PaceModel:
     """Read a model written by save_model, refusing anything incomplete or not finite."""
     data = read_input_bytes(path, MAX_MODEL_BYTES)
     try:
-        raw = json.loads(data.decode("utf-8-sig"), parse_constant=_reject_constant)
+        raw = load_json(data.decode("utf-8-sig"), parse_constant=_reject_constant)
     except RecursionError:
         raise RouteError(f"{path}: not valid JSON (nested too deeply)") from None
     except ValueError as exc:  # includes UnicodeDecodeError

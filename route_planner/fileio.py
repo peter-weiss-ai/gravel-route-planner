@@ -1,7 +1,8 @@
-"""File helpers: bounded reads of input files and atomic text-file writes."""
+"""File helpers: bounded reads of input files, bounded JSON numbers and atomic text-file writes."""
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 import tempfile
@@ -9,6 +10,24 @@ import tempfile
 from .geo import RouteError
 
 MAX_INPUT_BYTES = 50 * 1024 * 1024
+# Longer numbers in a JSON file are refused. Converting a huge integer takes
+# time that grows with the square of its length on Python 3.9 and 3.10, and
+# 3.11+ refuses one over 4,300 digits; this limit makes every version agree.
+MAX_JSON_NUMBER_CHARS = 1000
+
+
+def _bounded(convert):
+    def parse(text: str):
+        if len(text) > MAX_JSON_NUMBER_CHARS:
+            raise ValueError(f"a number is longer than {MAX_JSON_NUMBER_CHARS:,} characters")
+        return convert(text)
+
+    return parse
+
+
+def load_json(text: str, **hooks):
+    """``json.loads`` that refuses numbers longer than ``MAX_JSON_NUMBER_CHARS`` with ValueError."""
+    return json.loads(text, parse_int=_bounded(int), parse_float=_bounded(float), **hooks)
 
 
 def read_input_bytes(path: str, limit: int = MAX_INPUT_BYTES) -> bytes:

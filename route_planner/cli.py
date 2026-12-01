@@ -16,6 +16,7 @@ import math
 import os
 import re
 import sys
+import unicodedata
 from typing import List, Optional, Sequence
 
 from . import __version__
@@ -52,15 +53,16 @@ TAG_NOTE = (
 # Above this share of untagged distance the screen cannot vouch for the route.
 UNSCREENED_SHARE = 0.5
 
-# Control characters (C0 except tab, DEL, C1) and bidirectional overrides.
-# Route names, way tags and ride names come from input files, and a shared
-# file could otherwise send terminal escape sequences or reorder text.
-_CONTROL = re.compile("[\x00-\x08\x0a-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+# Control characters (except tab), format characters (bidirectional marks and
+# overrides, zero-width characters) and line and paragraph separators. Route
+# names, way tags and ride names come from input files, and a shared file could
+# otherwise send terminal escape sequences, reorder text or hide it.
+_HIDDEN_CATEGORIES = {"Cc", "Cf", "Zl", "Zp"}
 
 
 def printable(text: str) -> str:
-    """``text`` with control characters removed, for terminal output."""
-    return _CONTROL.sub("", text)
+    """``text`` with control and invisible characters removed, for terminal output."""
+    return "".join(c for c in text if c == "\t" or unicodedata.category(c) not in _HIDDEN_CATEGORIES)
 
 
 # --- formatting helpers -----------------------------------------------------

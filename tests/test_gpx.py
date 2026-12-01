@@ -273,11 +273,15 @@ class GeoJsonTest(unittest.TestCase):
                 ("{broken", "not valid JSON"),
                 ('{"type": "Point"}', "Feature"),
                 ("[" * 200000, "nested too deeply"),
+                # 3.11+ refuses this itself; 3.9 took 8 s to read it, then printed it back.
+                ('{"type": ' + "9" * 800_000 + "}", "longer than 1,000 characters"),
+                ('{"type": 1.' + "5" * 2000 + "}", "longer than 1,000 characters"),
             )
             for text, message in cases:
                 with self.assertRaises(RouteError) as cm:
                     load_route(t.write("x.json", text))
                 self.assertIn(message, str(cm.exception))
+                self.assertLess(len(str(cm.exception)), 300)
 
     def test_huge_integers_in_the_messages_table(self):
         # float() of a JSON integer this long raises OverflowError, not ValueError.

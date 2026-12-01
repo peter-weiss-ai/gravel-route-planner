@@ -25,17 +25,17 @@ DEFAULT_PROFILE = "trekking"
 DEFAULT_LAYER = "standard"
 MAX_WAYPOINTS = 100
 
-_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+_NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 
 
 def _check_name(value: str, what: str) -> str:
-    if not _NAME.match(value or ""):
+    if not _NAME.fullmatch(value or ""):
         raise RouteError(f"{what} {value!r} may only use letters, digits, '.', '_' and '-'")
     return value
 
 
 def _check_base(url: str) -> str:
-    if not re.match(r"^https?://[^\s#?]+$", url or ""):
+    if not re.fullmatch(r"https?://[^\s#?]+", url or ""):
         raise RouteError(f"base URL {url!r} must start with http:// or https:// and have no spaces, '?' or '#'")
     return url
 

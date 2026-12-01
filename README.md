@@ -101,14 +101,14 @@ flowchart LR
 
 ## How I know it works
 
-`python3 -m unittest discover -s tests -v` runs 144 tests. They pass on Python 3.9 and 3.13, and CI runs them on 3.10 and 3.13. They cover:
+`python3 -m unittest discover -s tests -v` runs 146 tests. They pass on Python 3.9 and 3.13, and CI runs them on 3.10 and 3.13. They cover:
 
-- **Parsing.** GPX 1.0 and 1.1, with or without a namespace, in UTF-8 or UTF-16, routes and tracks, way tags carried forward, and BRouter-style messages. Hostile or broken input is refused with a clear error: XML entity bombs (in UTF-16 too), any DTD, GPS glitches, over-long routes, deeply nested JSON, huge integers, devices and named pipes.
+- **Parsing.** GPX 1.0 and 1.1, with or without a namespace, in UTF-8 or UTF-16, routes and tracks, way tags carried forward, and BRouter-style messages. Hostile or broken input is refused with a clear error: XML entity bombs (in UTF-16 too), any DTD, GPS glitches, over-long routes, deeply nested JSON, numbers over 1,000 characters (on every Python version), routes so near a pole that the flat map they are measured on is too long, devices and named pipes.
 - **Elevation.** Hysteresis on known profiles, including a small dip before the first climb, the noise rejection on the example loop (within 2% of the true climb), climb detection with short and long breaks, and grade bins.
 - **Pace.** Exact recovery on noise-free rides, leave-one-out residuals checked against explicit refits, refusal of fits that cannot separate distance from climbing, CSV errors that name the row, and model files with NaN or impossible values rejected.
 - **Screening.** Every limit rule, including access tags and `mtb:scale` ranges, the class table, merging of flagged stretches and the expected flags on both examples.
 - **Comparison and shape.** The grid search checked against brute force on random points, two 200 km routes 3 km apart compared in under five seconds, a known detour located to within 15 m, length tolerance, and all four route shapes, including a short straight track that is not a loop.
-- **CLI.** Every command in `examples/output.txt` is run again, and its output and exit code must match; regenerated example files and the charts in `docs/images` must match the committed ones. User mistakes and internal errors give one-line errors with no traceback, and control characters from a file are never printed to the terminal.
+- **CLI.** Every command in `examples/output.txt` is run again, and its output and exit code must match; regenerated example files and the charts in `docs/images` must match the committed ones. User mistakes and internal errors give one-line errors with no traceback, and control and invisible characters from a file (escape sequences, bidirectional marks, zero-width characters, line separators) are never printed to the terminal.
 
 Measured on the examples, with the command that reproduces each number:
 
@@ -126,10 +126,10 @@ Each command is run as `python3 -m route_planner <command>`. The true climbing f
 - **Way tags can be missing, out of date or wrong**, and difficulty scales such as `mtb:scale` are one mapper's judgement. A clean screen means only that nothing in the tags was above the limits. BRouter's data keeps only the tags in its own lookup table, so a tag it drops cannot be screened. Check a ride heatmap, recent trip reports or local knowledge before riding an unfamiliar stretch.
 - **The pace model predicts moving time only**, without stops, weather, surface, group pace or fatigue. Reference rides should have their climbing measured the same way as the route's (running their GPX files through `analyze` is the most consistent option). Fewer than six rides gives a rough error estimate, and the band is a typical error, not a confidence interval.
 - **Elevation comes from the file.** Planned routes take it from a terrain model and recorded rides from GPS or a barometer, and the two can disagree by more than the smoothing removes.
-- **The comparison is geometric.** Roads closer together than the threshold are not told apart, stretches shorter than 100 m are ignored, and a route that repeats a short circuit many times is slow to compare (150 laps of a 1 km circuit can take ten seconds or more).
+- **The comparison is geometric.** Roads closer together than the threshold are not told apart, stretches shorter than 100 m are ignored, and a route that repeats a short circuit many times is slow to compare: the time grows with the square of the laps (150 laps of a 1 km circuit take about 15 seconds). The shape check caps its work and stays fast.
 - **The shape thresholds are heuristics** (a gap between start and end of up to 200 m, and no more than a fifth of the length, counts as closed, with a 30 m retrace radius). Laps ridden twice in the same direction are not detected.
 - **The links follow the brouter-web and BRouter server URL formats as documented in their source.** The tests check the text they build, not the live sites.
-- **Inputs have hard limits:** files up to 50 MB, routes up to 1,000 km, no jump over 50 km between consecutive points (a GPS glitch to remove by hand); elevations outside -500 to 9,000 m are treated as missing.
+- **Inputs have hard limits:** files up to 50 MB, routes up to 1,000 km (and up to 2,000 km on the flat map the comparison and shape check use, which only a route near a pole exceeds), no jump over 50 km between consecutive points (a GPS glitch to remove by hand), numbers in JSON files up to 1,000 characters; elevations outside -500 to 9,000 m are treated as missing.
 - **Distances assume a spherical Earth.** A jittery recorded track reads slightly long, while planned routes are not affected. Output is in miles and feet, with kilometres for the total distance.
 
 ## Where to look first

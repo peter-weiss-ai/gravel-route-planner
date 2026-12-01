@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from .geo import LocalProjection, RouteError, haversine_m, point_segment_m
-from .gpx import Route, check_extent
+from .gpx import MAX_ROUTE_M, Route, check_extent
 
 SAMPLE_M = 10.0
 DEFAULT_THRESHOLD_M = 50.0
@@ -28,6 +28,10 @@ LOOP_GAP_SHARE = 0.2  # the start-to-end gap must also be at most this share of 
 RETRACE_RADIUS_M = 30.0
 RETRACE_MIN_SEPARATION_M = 300.0
 SHAPE_SAMPLE_M = 25.0
+# Samples checked per grid cell for retracing. A route passes one 30 m cell
+# only a few times, so this changes nothing for a ride, but it stops many laps
+# of a tiny square from costing (samples in the cell) squared.
+RETRACE_CELL_CAP = 64
 
 
 def _project(routes: Sequence[Route]) -> LocalProjection:
@@ -47,9 +51,19 @@ def _cum_xy(line: Sequence[Tuple[float, float]]) -> List[float]:
 
 
 def sample_line(line: Sequence[Tuple[float, float]], step: float) -> List[Tuple[float, float, float]]:
-    """Points every ``step`` metres along a projected line, as (x, y, distance)."""
+    """Points every ``step`` metres along a projected line, as (x, y, distance).
+
+    The route's length limit is checked on great-circle distance, but the
+    projected line can be far longer (near a pole a short hop spans many
+    projected kilometres), so the number of samples is capped here too.
+    """
     cum = _cum_xy(line)
     total = cum[-1]
+    if total > 2 * MAX_ROUTE_M:
+        raise RouteError(
+            f"the route spans {total / 1000:,.0f} km on the flat map this tool measures on, more than "
+            f"twice its {MAX_ROUTE_M / 1000:,.0f} km limit; a route that close to a pole is not supported"
+        )
     out = []
     j = 0
     d = 0.0
@@ -276,11 +290,12 @@ def compare_routes(
     proj = _project([planned, routed])
     line_a = _xy_line(planned, proj)
     line_b = _xy_line(routed, proj)
+    # Sampling first also checks the projected length before the index covers it.
+    samples_a = sample_line(line_a, SAMPLE_M)
+    samples_b = sample_line(line_b, SAMPLE_M)
     cell = max(100.0, threshold_m)
     idx_a = SegmentIndex(line_a, cell)
     idx_b = SegmentIndex(line_b, cell)
-    samples_a = sample_line(line_a, SAMPLE_M)
-    samples_b = sample_line(line_b, SAMPLE_M)
     skipped, share_a, worst_a = off_track(samples_a, idx_b, threshold_m, min_stretch_m, SAMPLE_M)
     added, share_b, worst_b = off_track(samples_b, idx_a, threshold_m, min_stretch_m, SAMPLE_M)
     return Comparison(
@@ -333,10 +348,16 @@ def route_shape(route: Route) -> Shape:
         hit = False
         for gx in (cx - 1, cx, cx + 1):
             for gy in (cy - 1, cy, cy + 1):
+                # Samples within the separation are at most a few dozen and
+                # skipped cheaply; the others examined are capped.
+                examined = 0
                 for j in grid.get((gx, gy), ()):
                     xj, yj, dj = samples[j]
                     if abs(dj - d) < RETRACE_MIN_SEPARATION_M:
                         continue
+                    examined += 1
+                    if examined > RETRACE_CELL_CAP:
+                        break
                     if (xj - x) ** 2 + (yj - y) ** 2 > r2:
                         continue
                     turn = abs((headings[i] - headings[j] + math.pi) % (2 * math.pi) - math.pi)

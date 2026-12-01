@@ -175,7 +175,7 @@ class CommandTest(unittest.TestCase):
 
     def test_control_characters_from_files_are_not_printed(self):
         # XML forbids these characters, but JSON strings may carry them.
-        name = "Evil\x1b[31m red\x1b]0;title\x07 loop\u202e"
+        name = "Evil\x1b[31m red\x1b]0;title\x07 loop\u202e\u200b\u200f\u061c\u2028\u2029"
         doc = {
             "type": "Feature",
             "properties": {"name": name},
@@ -187,7 +187,7 @@ class CommandTest(unittest.TestCase):
             _, js, _ = run_cli("analyze", path, "--json")
         self.assertEqual(code, 0)
         self.assertEqual(out.splitlines()[0], "Evil[31m red]0;title loop")
-        self.assertNotRegex(out, "[\x00-\x08\x0b-\x1f\x7f]")
+        self.assertNotRegex(out, "[\x00-\x08\x0b-\x1f\x7f\u200b\u200f\u061c\u2028\u2029]")
         self.assertEqual(json.loads(js)["name"], name)  # JSON escapes them, so it keeps them
 
     def test_negative_coordinates_and_conflicting_link_options(self):
