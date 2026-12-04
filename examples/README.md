@@ -8,7 +8,7 @@ Everything in this folder is synthetic. `route_planner/synthetic.py` generates i
 | `example-loop-routed.geojson` | The same loop as a router might return it. It is in the shape of a BRouter GeoJSON export, with a `messages` table of way tags per stretch, and it goes round the rough stretch on a detour. Only the position, elevation, distance and way-tag columns carry data; the cost, time and energy columns are zero. |
 | `example-out-and-back.gpx` | An out-and-back, 12.3 mi, with no stretch above the default limits. |
 | `reference-rides.csv` | 12 invented rides, Ride 1 to Ride 12, with round distances and climbing, and times drawn from `minutes = 5.0 x miles + 2.5 x (feet / 100)` with up to 6% noise. |
-| `output.txt` | The real output of eight commands run on these files. `tests/test_cli.py` runs them again and checks that nothing has changed. |
+| `output.txt` | The real output of nine commands run on these files, the last a `find --dry-run` that sends nothing. `tests/test_cli.py` runs them again and checks that nothing has changed. |
 
 ## Way tags in GPX
 

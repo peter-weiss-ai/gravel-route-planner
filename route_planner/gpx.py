@@ -22,6 +22,7 @@ import xml.etree.ElementTree as ET
 import xml.parsers.expat
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
+from xml.sax.saxutils import escape, quoteattr
 
 from .fileio import load_json, read_input_bytes
 from .geo import RouteError, cumulative_m, haversine_m
@@ -105,7 +106,13 @@ def format_waytags(tags: Optional[Tags]) -> str:
 
 def load_route(path: str) -> Route:
     """Load a GPX or GeoJSON route, raising RouteError on user mistakes."""
-    data = read_input_bytes(path, MAX_FILE_BYTES)
+    return route_from_bytes(read_input_bytes(path, MAX_FILE_BYTES), path)
+
+
+def route_from_bytes(data: bytes, path: str) -> Route:
+    """Parse GPX or GeoJSON already in memory; ``path`` labels errors and the route's source."""
+    if len(data) > MAX_FILE_BYTES:
+        raise RouteError(f"{path}: larger than {MAX_FILE_BYTES // (1024 * 1024)} MB")
     head = data[3:].lstrip()[:1] if data.startswith(b"\xef\xbb\xbf") else data.lstrip()[:1]
     if head in (b"{", b"["):
         route = _parse_geojson(data, path)
@@ -384,3 +391,36 @@ def _match_forward(points: List[TrackPoint], row: list, i_lat: int, i_lon: int, 
         if abs(p.lat - lat) <= tol and abs(p.lon - lon) <= tol:
             return j
     return None
+
+
+def _xml_safe(text: str) -> str:
+    """``text`` without the characters XML 1.0 does not allow, escaped for element content."""
+    kept = "".join(
+        c for c in text
+        if c in "\t\n\r" or ("\x20" <= c <= "\ud7ff") or ("\ue000" <= c <= "\ufffd") or c >= "\U00010000"
+    )
+    return escape(kept)
+
+
+def route_gpx_text(route: Route, name: str, creator: str = "route_planner") -> str:
+    """GPX 1.1 for a route, with elevation and way tags (in the ``waytags`` extension this tool reads)."""
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        f'<gpx version="1.1" creator={quoteattr(_xml_safe(creator))} xmlns="http://www.topografix.com/GPX/1/1">',
+        f"<metadata><name>{_xml_safe(name)}</name></metadata>",
+        f"<trk><name>{_xml_safe(name)}</name><trkseg>",
+    ]
+    prev: object = object()
+    last = len(route.points) - 1
+    for i, p in enumerate(route.points):
+        ext = ""
+        if i < last:
+            tags = route.seg_tags[i] if i < len(route.seg_tags) else None
+            if tags != prev:
+                ext = f"<extensions><waytags>{_xml_safe(format_waytags(tags))}</waytags></extensions>"
+                prev = tags
+        ele = f"<ele>{p.ele:.1f}</ele>" if p.ele is not None else ""
+        lines.append(f'<trkpt lat="{p.lat:.6f}" lon="{p.lon:.6f}">{ele}{ext}</trkpt>')
+    lines.append("</trkseg></trk>")
+    lines.append("</gpx>")
+    return "\n".join(lines) + "\n"

@@ -1,19 +1,20 @@
 # Gravel route planner
 
-A command-line tool that checks a planned gravel or easy-trail bike route before the ride: distance and climbing with elevation noise smoothed out, a pace model fitted to the rider's own rides, surface and difficulty screening from the OpenStreetMap tags on each road and trail (way tags, such as `surface=gravel`), and a check that a routing engine has not quietly changed the route.
+A command-line tool that finds gravel, road and trail rides around a start point, then checks each one before the ride: distance and climbing with elevation noise smoothed out, a pace model fitted to the rider's own rides, surface and difficulty screening from the OpenStreetMap tags on each road and trail (way tags, such as `surface=gravel`), and a check that a routing engine has not quietly changed the route.
 
 [![tests](https://github.com/peter-weiss-ai/gravel-route-planner/actions/workflows/tests.yml/badge.svg)](https://github.com/peter-weiss-ai/gravel-route-planner/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Python 3.9 to 3.13](https://img.shields.io/badge/python-3.9%20to%203.13-blue.svg)
 
-![A 42.9 km demo loop near Emporia, Kansas, open in brouter-web, a free online route planner, from a link built by this tool's link command for the walkthrough](docs/images/map.png)
+![The top five gravel loops of about 30 miles that find returned for one start point in Emporia, Kansas, drawn on an OpenStreetMap map, one color per ride, with each ride's distance, gravel share and climbing](docs/images/find.png)
 
-**[See the map and the charts →](docs/DEMO.md)**
+**[See a search, the map and the charts →](docs/DEMO.md)**
 
 **Measured on synthetic routes and rides with known answers:** the pace fit recovers 5.04 minutes per flat mile (true 5.0) and 2.40 minutes per 100 ft climbed (true 2.5), each within one standard error, and when each ride is predicted from a fit to the other rides (leave-one-out), the typical miss is 4.4% of ride time. Smoothing cuts a noisy loop's climbing from 2,044 ft to 1,506 ft against a true 1,502 ft; without it, the noise on every elevation point counts as climbing.
 
-Standard library only, with no network access. It reads GPX files (the usual route file format) and BRouter-style GeoJSON.
+Standard library only. It reads GPX files (the usual route file format) and BRouter-style GeoJSON. Only `find` uses the network: it sends the waypoints it builds to a BRouter server, and nothing else leaves the computer.
 
 ## What it does
 
+- **Finds rides around a start point.** Give it a start, a length and a kind of ride (gravel, road, trail or mixed), as a loop or an out-and-back. It asks a [BRouter](https://brouter.de/) server for a ride in each of up to 16 directions, measures and screens every answer with the checks below, drops repeats and ranks the rest. Each ride comes with a brouter-web link and, if asked, a GPX file with its way tags.
 - **Measures a route.** It reports distance and climbing from a smoothed profile, with the raw point-to-point sum shown alongside. It also gives a grade histogram, the longest sustained climb and the steepest 200 m. It says whether the route is a loop, an out-and-back, a lollipop or point-to-point.
 - **Predicts moving time from the rider's own rides.** It fits `minutes = a x miles + b x (feet climbed / 100)` by least squares, prints each ride's residual, the standard errors and the leave-one-out error, and predicts moving time for any route with a typical-error band, warning when a route is outside the range of the rides it learned from.
 - **Screens surfaces and difficulty.** It checks the way tags of every stretch (`surface`, `tracktype`, `smoothness`, `highway`, `mtb:scale`, `mtb:scale:imba`, `sac_scale`, `access`, `bicycle`) against the rider's limits and lists flagged stretches by mile. It reports the paved, gravel and trail shares, and how much of the route is untagged or only assumed.
@@ -23,14 +24,20 @@ Standard library only, with no network access. It reads GPX files (the usual rou
 
 ## Quick start
 
-From a clone of this repository (Python 3.9 to 3.13, nothing to install):
+From a clone of this repository (Python 3.9 to 3.13, nothing to install). Find gravel loops of about 30 miles from a start point; this one asks the public BRouter server, one request a second:
+
+```
+python3 -m route_planner find --near 38.4033,-96.1930 --miles 30 --save-dir rides
+```
+
+Check routes without the network, on the synthetic examples:
 
 ```
 python3 -m route_planner report examples/example-loop.gpx --rides examples/reference-rides.csv
 python3 -m route_planner compare examples/example-loop.gpx examples/example-loop-routed.geojson
 ```
 
-The example files are generated in code with known true values: a loop, an out-and-back and 12 rides (see [examples/README.md](examples/README.md)). The output of the second command, exactly as printed:
+The example files are generated in code with known true values: a loop, an out-and-back and 12 rides (see [examples/README.md](examples/README.md)). The output of `compare`, exactly as printed:
 
 ```text
 Route integrity check
@@ -47,7 +54,7 @@ Route integrity check
   Verdict: CHECK. The routed version departs from the plan. A router can quietly go round a rough, private or closed section, so look at these stretches before riding the routed file.
 ```
 
-[examples/output.txt](examples/output.txt) has the real output of `analyze`, `screen`, `fit`, `predict` and `link` on the same files. `python3 -m route_planner --help` and `<command> --help` list every option.
+[examples/output.txt](examples/output.txt) has the real output of `analyze`, `screen`, `fit`, `predict`, `link` and `find --dry-run` on the same files, and [docs/DEMO.md](docs/DEMO.md) the output of a real search. `python3 -m route_planner --help` and `<command> --help` list every option.
 
 ### Your own data
 
@@ -58,6 +65,7 @@ Route integrity check
 With your own files in place of the `my-` names:
 
 ```
+python3 -m route_planner find --near LAT,LON --miles 25 --kind gravel --model my-pace.json --save-dir rides
 python3 -m route_planner fit my-rides.csv --save my-pace.json
 python3 -m route_planner report my-route.gpx --model my-pace.json --max-mtb-scale 0
 python3 -m route_planner link my-route.gpx --every-mi 1
@@ -70,6 +78,8 @@ The `.gitignore` keeps GPX, GeoJSON, CSV and JSON files outside `examples/` out 
 
 ```mermaid
 flowchart LR
+    F["find: start, length, kind"] --> Q["search.py: waypoints per direction, BRouter requests"]
+    Q --> G
     A["GPX or BRouter GeoJSON"] --> G["gpx.py: points, elevation, way tags per stretch"]
     G --> E["elevation.py: resample, smooth, hysteresis"]
     G --> S["surface.py: classify and check tags"]
@@ -82,8 +92,13 @@ flowchart LR
     C --> O
     P --> O
     L --> O
+    Q --> K["search.py: rank, drop repeats"]
+    E --> K
+    S --> K
+    K --> O
 ```
 
+- **Search.** For a loop, the waypoints are the corners of a square inscribed in a circle that passes through the start, with the circle's center in the chosen direction; the router visits them clockwise. An out-and-back has one turnaround point. Roads are longer than straight lines, so the square's perimeter is the target divided by a detour factor: 1.3 for the first direction, then the median of the answers so far. A direction whose answer misses the target by more than 15% is asked once more, rescaled by its own factor, unless that would leave a later direction untried under the request limit (20 by default). Every answer must start and end within 5 km of the start. Two rides that each run within 50 m of the other for 80% of their length count as one. The ranking is a fixed order of rules: nothing flagged, then the right length, then not an out-and-back when a loop was asked for, then the highest share of the preferred surface (in 5% steps), then the least distance ridden twice, then the closest length.
 - **Elevation.** The profile is resampled every 20 m along the route and smoothed with a centered 100 m moving average. Gain and loss are then counted with a 3 m hysteresis: the profile has to reverse by at least 3 m before a new climb or descent starts, and each counted leg runs from one turning point to the next. A sustained climb is a stretch where the grade over a centered 200 m window stays at or above 2%, with breaks shorter than 200 m allowed.
 - **Pace.** The two-term model has no intercept and is solved with the 2x2 normal equations. Leave-one-out residuals come from the hat matrix, `e_i / (1 - h_ii)`, so no refitting is needed. A test checks them against explicit refits. The typical-error band is the root-mean-square leave-one-out error, as a percentage of ride time.
 - **Screening.** Each stretch gets one class: paths, footways, bridleways, cycleways and steps are trail unless their surface is paved; otherwise the `surface` tag decides, and without one the way type does (roads paved, tracks gravel, both marked "assumed"). Each tag with an ordered scale (`smoothness`, `tracktype`, `sac_scale`, `mtb:scale`, `mtb:scale:imba`) is compared with the rider's limit; a range such as `1-2` counts at its hardest grade, and a value the tool cannot read is listed as unrecognized rather than passed. Steps, no-bike or private access, sand and mud are flagged whatever the scale limits are.
@@ -96,18 +111,21 @@ flowchart LR
 - **A two-term linear pace model.** Each coefficient means something (minutes per flat mile, minutes per 100 ft), a dozen rides are enough to fit it, and leave-one-out error has a closed form. The trade-off is that it ignores surface, stops, wind and fatigue, and it treats a steep wall like a gentle drag with the same climbing.
 - **Report what the tags say, and say what is missing.** Untagged distance is reported as unknown, never as fine, and inferred classes are labeled "assumed". The trade-off is that a sparsely tagged route gets a weak screen, and the output says so.
 - **Compare the shapes, not the lengths.** In the example, the routed version is only 0.5% longer, yet it leaves the plan for 1.30 mi and skips the flagged stretch. A length check alone would pass it. The trade-off is that two parallel roads closer than the threshold (50 m by default) look like the same road.
-- **Standard library only, and no network.** The tool runs on Python 3.9 to 3.13 with nothing to install, and it never sends a route anywhere. The trade-off is that it has no map view and no elevation lookup, and BRouter output has to be fetched by hand.
+- **Let a router find the roads, and keep the judgment local.** `find` does not search the map itself; it asks BRouter, which already knows the road network, elevation and way tags, for one ride per direction, then applies the same screen and measurements as every other command. The trade-off is that the rides are only as varied as eight or sixteen directions make them, and a waypoint on a dead-end road adds a spur ridden both ways (the `twice` column shows it).
+- **A ranking you can read.** Rides are sorted by a short list of rules in a fixed order rather than a weighted score, so the output can say exactly why one ride is above another. The trade-off is that a large difference lower in the list never outweighs a small one higher up, which is why surface shares are compared in 5% steps.
+- **Standard library only, and the network only in `find`.** The tool runs on Python 3.9 to 3.13 with nothing to install. Every other command works offline and never sends a route anywhere; `find` sends only its waypoints, to the one server it is given, never follows a redirect, waits a second between requests and stops at 20 by default. The trade-off is that the other commands have no map view and no elevation lookup.
 - **Synthetic examples generated in code.** The generator knows the truth (the noise-free profile and the pace coefficients), so the tests can check results against it. The trade-off is that the examples are tidier than real recorded tracks, which have gaps, spikes and sparse tagging.
 
 ## How I know it works
 
-`python3 -m unittest discover -s tests -v` runs 146 tests. They pass on Python 3.9 and 3.13, and CI runs them on 3.10 and 3.13. They cover:
+`python3 -m unittest discover -s tests -v` runs 177 tests. They pass on Python 3.9 and 3.13, and CI runs them on 3.10 and 3.13. They cover:
 
 - **Parsing.** GPX 1.0 and 1.1, with or without a namespace, in UTF-8 or UTF-16, routes and tracks, way tags carried forward, and BRouter-style messages. Hostile or broken input is refused with a clear error: XML entity bombs (in UTF-16 too), any DTD, GPS glitches, over-long routes, deeply nested JSON, numbers over 1,000 characters (on every Python version), routes so near a pole that the flat map they are measured on is too long, devices and named pipes.
 - **Elevation.** Hysteresis on known profiles, including a small dip before the first climb, the noise rejection on the example loop (within 2% of the true climb), climb detection with short and long breaks, and grade bins.
 - **Pace.** Exact recovery on noise-free rides, leave-one-out residuals checked against explicit refits, refusal of fits that cannot separate distance from climbing, CSV errors that name the row, and model files with NaN or impossible values rejected.
 - **Screening.** Every limit rule, including access tags and `mtb:scale` ranges, the class table, merging of flagged stretches and the expected flags on both examples.
 - **Comparison and shape.** The grid search checked against brute force on random points, two 200 km routes 3 km apart compared in under five seconds, a known detour located to within 15 m, length tolerance, and all four route shapes, including a short straight track that is not a loop.
+- **Search.** The tests run `find` against a stand-in BRouter server in [tests/fake_brouter.py](tests/fake_brouter.py), whose roads are a known amount longer than a straight line and whose way tags depend on the direction (one side has a trail above the default limit). They check the square and turnaround geometry, that a ride off the target is asked again and lands within 3% of it, the request limit, that flagged rides rank last and the preferred surface first, that a repeated ride is listed once, that a bad answer (an error, plain text, broken JSON, a route 50 km away) skips only its direction, that an unreachable server stops the search and a server that drops part-way keeps what came back, and that saved GPX files carry their way tags into `report`. The HTTP client is tested against a server on 127.0.0.1: answers, error messages, refused redirects, oversized answers and non-HTTP addresses. No test uses the internet.
 - **CLI.** Every command in `examples/output.txt` is run again, and its output and exit code must match; regenerated example files and the charts in `docs/images` must match the committed ones. User mistakes and internal errors give one-line errors with no traceback, and control and invisible characters from a file (escape sequences, bidirectional marks, zero-width characters, line separators) are never printed to the terminal.
 
 Measured on the examples, with the command that reproduces each number:
@@ -123,6 +141,7 @@ Each command is run as `python3 -m route_planner <command>`. The true climbing f
 
 ## Limits
 
+- **`find` is as good as the router and the map.** BRouter's profiles decide which roads a ride uses, and its answer is screened with the same way tags as any other route, so missing or wrong tags pass through. The rides are within 15% of the target length by default, not exact, and climbing is measured but not targeted. The start point and waypoints go to the server, so a search reveals roughly where it starts; for anything automated or private, run your own BRouter server and give it with `--server-base`.
 - **Way tags can be missing, out of date or wrong**, and difficulty scales such as `mtb:scale` are one mapper's judgment. A clean screen means only that nothing in the tags was above the limits. BRouter's data keeps only the tags in its own lookup table, so a tag it drops cannot be screened. Check a ride heatmap, recent trip reports or local knowledge before riding an unfamiliar stretch.
 - **The pace model predicts moving time only**, without stops, weather, surface, group pace or fatigue. Reference rides should have their climbing measured the same way as the route's (running their GPX files through `analyze` is the most consistent option). Fewer than six rides gives a rough error estimate, and the band is a typical error, not a confidence interval.
 - **Elevation comes from the file.** Planned routes take it from a terrain model and recorded rides from GPS or a barometer, and the two can disagree by more than the smoothing removes.
@@ -134,6 +153,7 @@ Each command is run as `python3 -m route_planner <command>`. The true climbing f
 
 ## Where to look first
 
+- [route_planner/search.py](route_planner/search.py): waypoints for each direction, the detour factor, the HTTP client and the ranking.
 - [route_planner/elevation.py](route_planner/elevation.py): resampling, the hysteresis filter and climb detection.
 - [route_planner/pace.py](route_planner/pace.py): the least-squares fit with closed-form leave-one-out errors.
 - [route_planner/compare.py](route_planner/compare.py): the grid index, off-track stretches and route shape.

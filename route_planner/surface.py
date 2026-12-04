@@ -45,6 +45,8 @@ SAC_SCALE = [
     "demanding_alpine_hiking", "difficult_alpine_hiking",
 ]
 CLASSES = ("paved", "gravel", "trail", "unknown")
+# Above this share of untagged distance the screen cannot vouch for the route.
+UNSCREENED_SHARE = 0.5
 
 
 @dataclass

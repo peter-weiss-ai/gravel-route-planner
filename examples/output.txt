@@ -142,3 +142,15 @@ GeoJSON with way tags from a BRouter server (save it, then run screen or compare
 
 The links contain the coordinates, so sharing one shares the route.
 [exit code 0]
+
+$ python3 -m route_planner find --near 0.2,0.3 --miles 12 --dry-run --directions 4
+Gravel loops of about 12.0 mi (19.3 km) from 0.20000,0.30000
+Dry run: nothing is sent. The first request for each direction (profile gravel):
+
+  N   https://brouter.de/brouter?lonlats=0.300000,0.200000|0.276383,0.223617|0.300000,0.247234|0.323617,0.223617|0.300000,0.200000&profile=gravel&alternativeidx=0&format=geojson
+  E   https://brouter.de/brouter?lonlats=0.300000,0.200000|0.323617,0.223617|0.347234,0.200000|0.323617,0.176383|0.300000,0.200000&profile=gravel&alternativeidx=0&format=geojson
+  S   https://brouter.de/brouter?lonlats=0.300000,0.200000|0.323617,0.176383|0.300000,0.152766|0.276383,0.176383|0.300000,0.200000&profile=gravel&alternativeidx=0&format=geojson
+  W   https://brouter.de/brouter?lonlats=0.300000,0.200000|0.276383,0.176383|0.252766,0.200000|0.276383,0.223617|0.300000,0.200000&profile=gravel&alternativeidx=0&format=geojson
+
+A direction whose answer misses the target length is asked once more, rescaled, and later directions start from the detour factor of the answers so far, so the real requests can differ from these.
+[exit code 0]

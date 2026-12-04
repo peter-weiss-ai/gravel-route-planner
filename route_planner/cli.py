@@ -1,8 +1,9 @@
 """Command-line interface: ``python3 -m route_planner <command> ...``.
 
 Exit codes: 0 when nothing needs attention; 1 when ``screen`` flags a stretch
-or cannot screen most of the route (more than half of it has no way tags), or
-``compare`` finds a difference (``report`` follows ``screen``); and 2 for
+or cannot screen most of the route (more than half of it has no way tags),
+``compare`` finds a difference (``report`` follows ``screen``), or ``find``
+lists no ride that is both unflagged and the right length; and 2 for
 errors such as a missing or unreadable file. An unexpected internal error is
 also reported on a single line and exits with code 2, so it never looks like
 a flag.
@@ -42,16 +43,17 @@ from .links import (
     parse_point,
     sample_waypoints,
 )
+from .fileio import atomic_write_text
+from .gpx import route_gpx_text
 from .pace import PaceModel, fit, format_minutes, load_model, load_rides, predict, save_model
-from .surface import SAC_SCALE, SMOOTHNESS, TRACKTYPE, Limits, ScreenResult, screen
+from . import search as finder
+from .surface import SAC_SCALE, SMOOTHNESS, TRACKTYPE, UNSCREENED_SHARE, Limits, ScreenResult, screen
 from .synthetic import true_climbs_ft, write_examples
 
 TAG_NOTE = (
     "Way tags come from OpenStreetMap and can be missing, out of date or wrong. "
     "Check a ride heatmap or local knowledge before relying on an unfamiliar stretch."
 )
-# Above this share of untagged distance the screen cannot vouch for the route.
-UNSCREENED_SHARE = 0.5
 
 # Control characters (except tab), format characters (bidirectional marks and
 # overrides, zero-width characters) and line and paragraph separators. Route
@@ -496,6 +498,227 @@ def link_text(d: dict) -> List[str]:
     ]
 
 
+# --- find -------------------------------------------------------------------
+
+
+DEFAULT_TOP = 5
+MAX_TOP = 16
+
+
+def _target_m(args) -> float:
+    target = args.miles * M_PER_MILE if args.miles is not None else args.km * 1000.0
+    finder.check_target(target)
+    return target
+
+
+def _find_header(args, target_m: float, kind) -> str:
+    shape = "loops" if args.shape == "loop" else "out-and-backs"
+    lat, lon = args.near
+    return (
+        f"{kind.name.capitalize()} {shape} of about {target_m / M_PER_MILE:.1f} mi "
+        f"({target_m / 1000:.1f} km) from {lat:.5f},{lon:.5f}"
+    )
+
+
+def find_dry_run(args) -> dict:
+    target = _target_m(args)
+    kind = finder.KINDS[args.kind]
+    profile = args.profile or kind.profile
+    first = finder.first_requests(tuple(args.near), target, args.shape, args.directions, profile, args.server_base)
+    return {
+        "header": _find_header(args, target, kind),
+        "profile": profile,
+        "server": args.server_base,
+        "requests": [{"direction": d, "waypoints": [list(p) for p in pts], "url": url} for d, pts, url in first],
+    }
+
+
+def find_dry_run_text(d: dict) -> List[str]:
+    out = [d["header"], f"Dry run: nothing is sent. The first request for each direction (profile {d['profile']}):", ""]
+    for r in d["requests"]:
+        out.append(f"  {r['direction']:<4}{r['url']}")
+    out += [
+        "",
+        "A direction whose answer misses the target length is asked once more, rescaled, and later directions "
+        "start from the detour factor of the answers so far, so the real requests can differ from these.",
+    ]
+    return out
+
+
+def _ride_dict(result, ride, web_base: str, model: Optional[PaceModel], saved: Optional[str]) -> dict:
+    res = ride.screen
+    total = res.total_m or 1.0
+    d = {
+        "rank": ride.rank,
+        "direction": ride.direction,
+        "heading_deg": ride.heading_deg,
+        "distance_m": ride.distance_m,
+        "distance_mi": ride.distance_m / M_PER_MILE,
+        "gain_m": ride.gain_m,
+        "gain_ft": None if ride.gain_m is None else ride.gain_m / M_PER_FOOT,
+        "shape": {"kind": ride.shape.kind, "retraced_share": ride.shape.retraced_share},
+        "surface_share": {c: res.class_m[c] / total for c in res.class_m},
+        "untagged_share": res.untagged_m / total,
+        "flagged_m": res.flagged_m,
+        "flagged": [
+            {"start_m": f.start_m, "end_m": f.end_m, "reasons": f.reasons, "tags": f.tags} for f in res.flagged
+        ],
+        "needs_attention": ride.needs_attention,
+        "within_tolerance": ride.within_tolerance,
+        "requests": ride.attempts,
+        "waypoints": [list(p) for p in ride.waypoints],
+        "brouter_web": brouter_web_url(ride.waypoints, result.profile, web_base),
+        "minutes": None,
+        "saved_to": saved,
+    }
+    if model is not None and ride.gain_m is not None:
+        d["minutes"] = predict(model, ride.distance_m / M_PER_MILE, ride.gain_m / M_PER_FOOT).minutes
+    return d
+
+
+def find_data(args, fetch=None, sleep=None) -> dict:
+    target = _target_m(args)
+    kind = finder.KINDS[args.kind]
+    limits = _limits(args)
+    model = _model_from_args(args) if (args.rides or args.model) else None
+    names = finder.save_names(args.top)
+    if args.save_dir and not args.force:
+        existing = [n for n in names if os.path.exists(os.path.join(args.save_dir, n))]
+        if existing:
+            raise RouteError(
+                f"{args.save_dir} already has {', '.join(existing)}; use --force to overwrite or choose another folder"
+            )
+    extra = {}
+    if fetch is not None:
+        extra["fetch"] = fetch
+    if sleep is not None:
+        extra["sleep"] = sleep
+    result = finder.search(
+        tuple(args.near), target, kind, args.shape, args.directions, limits,
+        server=args.server_base, profile=args.profile, max_requests=args.max_requests,
+        tolerance=args.tolerance_pct / 100.0, pause_s=args.pause, **extra,
+    )
+    listed = result.listed[: args.top]
+    saved = {}
+    if args.save_dir:
+        try:
+            os.makedirs(args.save_dir, exist_ok=True)
+            for ride, fname in zip(listed, names):
+                path = os.path.join(args.save_dir, fname)
+                atomic_write_text(path, route_gpx_text(ride.route, finder.ride_name(result, ride), "route_planner find"))
+                saved[ride.rank] = path
+        except OSError as exc:
+            raise RouteError(f"cannot write to {args.save_dir}: {exc.strerror or exc}") from None
+    return {
+        "header": _find_header(args, target, kind),
+        "kind": kind.name,
+        "shape": args.shape,
+        "target_m": target,
+        "start": list(args.near),
+        "profile": result.profile,
+        "server": result.server,
+        "directions": result.directions,
+        "requests": result.requests,
+        "prefer": kind.prefer,
+        "limits": limits.describe(),
+        "rides": [_ride_dict(result, r, args.web_base, model, saved.get(r.rank)) for r in listed],
+        "more": len(result.listed) - len(listed),
+        "duplicates": [{"direction": r.direction, "same_as": r.duplicate_of} for r in result.duplicates],
+        "failed": [{"direction": f.direction, "reason": f.reason} for f in result.failed],
+        "not_tried": result.not_tried,
+        "stopped": result.stopped,
+        "ranking": finder.ranking_note(result),
+        "has_times": model is not None,
+    }
+
+
+def h_mm(minutes: float) -> str:
+    total = int(round(minutes))
+    return f"{total // 60}:{total % 60:02d}"
+
+
+def _flag_cell(r: dict) -> str:
+    if r["flagged"]:
+        return mi(r["flagged_m"])
+    if r["needs_attention"]:
+        return "untagged"
+    return "none"
+
+
+def find_text(d: dict) -> List[str]:
+    out = [
+        d["header"],
+        f"  {d['directions']} directions, {d['requests']} requests to {d['server']} (profile {d['profile']})",
+        f"  limits: {d['limits']}",
+        "",
+    ]
+    head = (
+        f"  {'#':>2}  {'dir':<4}{'distance':>9}{'climbing':>10}{'gravel':>8}{'paved':>7}{'trail':>7}{'untagged':>10}"
+        f"  {'shape':<14}{'twice':>6}  {'flagged':<9}"
+    )
+    if d["has_times"]:
+        head += f"{'time':>5}"
+    out.append(head.rstrip())
+    for r in d["rides"]:
+        s = r["surface_share"]
+        climb = "-" if r["gain_m"] is None else ft(r["gain_m"])
+        dist = mi(r["distance_m"]) + ("" if r["within_tolerance"] else "*")
+        row = (
+            f"  {r['rank']:>2}  {r['direction']:<4}{dist:>9}{climb:>10}{pct(s['gravel']):>8}{pct(s['paved']):>7}"
+            f"{pct(s['trail']):>7}{pct(r['untagged_share']):>10}  {r['shape']['kind']:<14}"
+            f"{pct(r['shape']['retraced_share']):>6}  {_flag_cell(r):<9}"
+        )
+        if d["has_times"]:
+            row += f"{'-' if r['minutes'] is None else h_mm(r['minutes']):>5}"
+        out.append(row.rstrip())
+    out.append("  twice: share of the distance ridden both ways" + ("; time: predicted moving time (h:mm)" if d["has_times"] else ""))
+    if any(not r["within_tolerance"] for r in d["rides"]):
+        out.append("  * more than the tolerance away from the target length")
+    notes = []
+    if d["more"]:
+        notes.append(f"{d['more']} more not shown (raise --top)")
+    for x in d["duplicates"]:
+        notes.append(f"{x['direction']} (same ride as #{x['same_as']})")
+    for x in d["failed"]:
+        notes.append(f"{x['direction']} ({x['reason']})")
+    if d["not_tried"]:
+        why = "the server stopped answering" if d["stopped"] else "request limit reached"
+        notes.append(f"not tried, {why}: " + ", ".join(d["not_tried"]))
+    if notes:
+        out.append("  Not listed: " + "; ".join(notes))
+    if d["stopped"]:
+        out.append(f"  The search stopped early: {d['stopped']}")
+    out.append("")
+    for r in d["rides"]:
+        if r["flagged"]:
+            f = r["flagged"][0]
+            more = f" and {len(r['flagged']) - 1} more" if len(r["flagged"]) > 1 else ""
+            out.append(f"  #{r['rank']} flagged {mile_range(f['start_m'], f['end_m'])}{more}: " + "; ".join(f["reasons"]))
+    if any(r["flagged"] for r in d["rides"]):
+        out.append("")
+    out.append("  Open in brouter-web:")
+    for r in d["rides"]:
+        out.append(f"  {r['rank']:>2}  {r['brouter_web']}")
+    saved = [r["saved_to"] for r in d["rides"] if r["saved_to"]]
+    if saved:
+        names = [os.path.basename(x) for x in saved]
+        which = names[0] if len(names) == 1 else f"{names[0]} to {names[-1]}"
+        out.append("")
+        out.append(f"  Saved {which} in {os.path.dirname(saved[0]) or '.'} (GPX with way tags, so report and compare can read them)")
+    out += [
+        "",
+        "  " + d["ranking"],
+        "  Each ride's waypoints went to the server; nothing else left this computer.",
+        "  " + TAG_NOTE,
+    ]
+    return out
+
+
+def find_needs_attention(d: dict) -> bool:
+    """Exit code 1 for find: no listed ride is both unflagged and the right length."""
+    return not any(not r["needs_attention"] and r["within_tolerance"] for r in d["rides"])
+
+
 # --- argument parsing -------------------------------------------------------
 
 
@@ -546,14 +769,22 @@ def _non_negative(text: str) -> float:
     return x
 
 
+def _latlon(text: str):
+    try:
+        return parse_point(text)
+    except RouteError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python3 -m route_planner",
         description="Analyze gravel and trail bike routes: distance and climbing, a personal pace "
         "model, surface and difficulty screening from OpenStreetMap way tags, a planned-versus-routed "
-        "integrity check and BRouter links. Reads GPX and BRouter-style GeoJSON. No network access.",
-        epilog="Exit codes: 0 nothing to flag; 1 something flagged or different, or most of the route "
-        "has no way tags to screen; 2 error.",
+        "integrity check, BRouter links, and a search for rides around a start point. Reads GPX and "
+        "BRouter-style GeoJSON. Only find uses the network.",
+        epilog="Exit codes: 0 nothing to flag; 1 something flagged or different, most of the route "
+        "has no way tags to screen, or find has no ride that is both unflagged and the right length; 2 error.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
@@ -608,6 +839,35 @@ def build_parser() -> argparse.ArgumentParser:
     src = p.add_mutually_exclusive_group()
     src.add_argument("--rides", help="reference rides CSV")
     src.add_argument("--model", help="model file written by fit --save")
+    _add_limits(p)
+
+    p = add("find", "find rides around a start point: ask a BRouter server for one in each direction, then rank them")
+    p.add_argument("--near", required=True, type=_latlon, metavar="LAT,LON", help="the start point")
+    length = p.add_mutually_exclusive_group(required=True)
+    length.add_argument("--miles", type=_positive, help="target ride length in miles")
+    length.add_argument("--km", type=_positive, help="target ride length in kilometers")
+    p.add_argument("--kind", choices=sorted(finder.KINDS), default="gravel",
+                   help="what to ride: " + "; ".join(f"{k.name} ({k.describe}, BRouter profile {k.profile})"
+                                                    for k in finder.KINDS.values()) + " (default gravel)")
+    p.add_argument("--shape", choices=finder.SHAPES, default="loop", help="loop or out-and-back (default loop)")
+    p.add_argument("--directions", type=int, default=finder.DEFAULT_DIRECTIONS,
+                   help=f"how many directions to try, 1 to {finder.MAX_DIRECTIONS} (default {finder.DEFAULT_DIRECTIONS})")
+    p.add_argument("--top", type=int, default=DEFAULT_TOP, help=f"rides to list, 1 to {MAX_TOP} (default {DEFAULT_TOP})")
+    p.add_argument("--tolerance-pct", type=_positive, default=100 * finder.DEFAULT_TOLERANCE,
+                   help=f"how far from the target length still counts as right (default {100 * finder.DEFAULT_TOLERANCE:g}%%)")
+    p.add_argument("--max-requests", type=int, default=finder.DEFAULT_MAX_REQUESTS,
+                   help=f"most requests to send, 1 to {finder.MAX_REQUESTS} (default {finder.DEFAULT_MAX_REQUESTS})")
+    p.add_argument("--pause", type=_non_negative, default=finder.DEFAULT_PAUSE_S,
+                   help=f"seconds between requests (default {finder.DEFAULT_PAUSE_S:g}; keep it for the shared public server)")
+    p.add_argument("--profile", help="BRouter profile instead of the one --kind picks")
+    p.add_argument("--server-base", default=DEFAULT_SERVER, help=f"BRouter server address (default {DEFAULT_SERVER})")
+    p.add_argument("--web-base", default=DEFAULT_WEB, help=f"brouter-web address for the links (default {DEFAULT_WEB})")
+    src = p.add_mutually_exclusive_group()
+    src.add_argument("--rides", help="reference rides CSV, to add a predicted moving time")
+    src.add_argument("--model", help="model file written by fit --save, to add a predicted moving time")
+    p.add_argument("--save-dir", metavar="FOLDER", help="write the listed rides as ride-1.gpx, ride-2.gpx, ... here")
+    p.add_argument("--force", action="store_true", help="overwrite ride files already in --save-dir")
+    p.add_argument("--dry-run", action="store_true", help="print the first request for each direction and send nothing")
     _add_limits(p)
 
     p = sub.add_parser("demo-files", help="write the synthetic example files into a folder",
@@ -686,6 +946,16 @@ def run(args) -> int:
                 lines += [""] + predict_text(pr)
         _emit(args, data, lines)
         return 1 if screen_needs_attention(s) else 0
+    if cmd == "find":
+        if not 1 <= args.top <= MAX_TOP:
+            raise RouteError(f"--top must be 1 to {MAX_TOP}")
+        if args.dry_run:
+            d = find_dry_run(args)
+            _emit(args, d, find_dry_run_text(d))
+            return 0
+        d = find_data(args)
+        _emit(args, d, find_text(d))
+        return 1 if find_needs_attention(d) else 0
     if cmd == "demo-files":
         try:
             written = write_examples(args.folder, overwrite=args.force)
@@ -703,7 +973,7 @@ _LEADING_NUMBER = re.compile(r"^-[\d.]")
 
 
 def join_negative_points(argv: Sequence[str]) -> List[str]:
-    """Turn ``--point -33.9,151.2`` into ``--point=-33.9,151.2``.
+    """Turn ``--point -33.9,151.2`` into ``--point=-33.9,151.2`` (and the same for ``--near``).
 
     argparse reads a value that starts with ``-`` as an option, so without
     this every southern- or western-hemisphere waypoint would need the
@@ -713,8 +983,8 @@ def join_negative_points(argv: Sequence[str]) -> List[str]:
     i = 0
     while i < len(argv):
         word = argv[i]
-        if word == "--point" and i + 1 < len(argv) and _LEADING_NUMBER.match(argv[i + 1]):
-            out.append(f"--point={argv[i + 1]}")
+        if word in ("--point", "--near") and i + 1 < len(argv) and _LEADING_NUMBER.match(argv[i + 1]):
+            out.append(f"{word}={argv[i + 1]}")
             i += 2
             continue
         out.append(word)
