@@ -6,7 +6,7 @@ A search for gravel loops around a start point, then one loop checked three ways
 
 ![The top five gravel loops of about 30 miles that find returned for one start point in Emporia, Kansas, drawn on an OpenStreetMap map, one color per ride, with each ride's distance, gravel share and climbing](images/find.png)
 
-`find` asks a BRouter server for a ride in each of eight directions, measures and screens every answer, and ranks them: nothing flagged first, then the right length, then the most gravel. This run took 8 requests and about 20 seconds:
+`find` asks a BRouter server for a ride in each of eight directions, measures and screens every answer, and ranks them: nothing flagged first, then the right length, then the most gravel. This run took 8 requests and about 20 seconds. The listing it printed (a brouter-web link for each ride and the ranking rules follow it):
 
 ```
 python3 -m route_planner find --near 38.4033,-96.1930 --miles 30 --rides examples/reference-rides.csv --top 8 --save-dir rides
@@ -15,6 +15,7 @@ python3 -m route_planner find --near 38.4033,-96.1930 --miles 30 --rides example
 ```text
 Gravel loops of about 30.0 mi (48.3 km) from 38.40330,-96.19300
   8 directions, 8 requests to https://brouter.de/brouter (profile gravel)
+  limits: mtb:scale up to 1, mtb:scale:imba up to 1, smoothness no worse than bad, tracktype up to grade4, sac_scale up to hiking, no steps, no access=no/private, no bicycle=no/private/dismount, no sand or mud
 
    #  dir  distance  climbing  gravel  paved  trail  untagged  shape          twice  flagged   time
    1  S     30.6 mi    625 ft     81%    19%     0%        0%  lollipop         20%  none      2:49

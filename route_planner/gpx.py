@@ -393,20 +393,24 @@ def _match_forward(points: List[TrackPoint], row: list, i_lat: int, i_lon: int, 
     return None
 
 
-def _xml_safe(text: str) -> str:
-    """``text`` without the characters XML 1.0 does not allow, escaped for element content."""
-    kept = "".join(
+def _xml_clean(text: str) -> str:
+    """``text`` without the characters XML 1.0 does not allow."""
+    return "".join(
         c for c in text
         if c in "\t\n\r" or ("\x20" <= c <= "\ud7ff") or ("\ue000" <= c <= "\ufffd") or c >= "\U00010000"
     )
-    return escape(kept)
+
+
+def _xml_safe(text: str) -> str:
+    """``text`` cleaned and escaped for element content."""
+    return escape(_xml_clean(text))
 
 
 def route_gpx_text(route: Route, name: str, creator: str = "route_planner") -> str:
     """GPX 1.1 for a route, with elevation and way tags (in the ``waytags`` extension this tool reads)."""
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        f'<gpx version="1.1" creator={quoteattr(_xml_safe(creator))} xmlns="http://www.topografix.com/GPX/1/1">',
+        f'<gpx version="1.1" creator={quoteattr(_xml_clean(creator))} xmlns="http://www.topografix.com/GPX/1/1">',
         f"<metadata><name>{_xml_safe(name)}</name></metadata>",
         f"<trk><name>{_xml_safe(name)}</name><trkseg>",
     ]

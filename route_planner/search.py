@@ -13,27 +13,33 @@ direction guesses the factor; every later one uses the median factor of the
 answers so far, and a direction whose answer misses the target by more than
 the tolerance is asked once more, rescaled by its own factor.
 
-This is the only module that uses the network. It sends the waypoints it
-builds, and nothing else, to the one server it is given.
+This is the only module that uses the network. Each request holds the
+waypoints and the profile name and identifies the tool by name and version.
+It goes straight to the one server given: proxy settings are ignored and
+redirects are refused. The server's answer is treated as untrusted input:
+its size, point count, length, tags and the time it may take are all capped.
 """
 
 from __future__ import annotations
 
 import http.client
 import math
+import re
 import socket
 import statistics
+import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from . import __version__
 from .compare import SegmentIndex, Shape, route_shape, sample_line
 from .elevation import summarize
-from .geo import LocalProjection, RouteError, haversine_m
+from .geo import LocalProjection, RouteError, haversine_m, point_segment_m
 from .gpx import Route, route_from_bytes
 from .links import DEFAULT_SERVER, brouter_api_url
 from .surface import UNSCREENED_SHARE, Limits, ScreenResult, screen
@@ -64,25 +70,41 @@ MAX_DIRECTIONS = 16
 DEFAULT_MAX_REQUESTS = 20
 MAX_REQUESTS = 40
 DEFAULT_PAUSE_S = 1.0  # between requests, to go easy on a shared server
-TIMEOUT_S = 60.0
-MAX_ANSWER_BYTES = 20 * 1024 * 1024
+MAX_PAUSE_S = 60.0
+SAME_FAILURES_STOP = 3  # this many directions in a row failing the same way end the search
 MIN_TARGET_M = 3_000.0
 MAX_TARGET_M = 300_000.0
+
+# Limits on what a server may send back. An honest answer is far inside all of them.
+TIMEOUT_S = 60.0  # for any one read from the server
+DEADLINE_S = 120.0  # for a whole request, however the answer is paced
+MAX_ANSWER_BYTES = 5 * 1024 * 1024
+MAX_ANSWER_POINTS = 50_000
+MAX_LENGTH_RATIO = 4.0  # an answer longer than this many times the target is refused
 NEAR_START_M = 5_000.0  # an answer must start and end this close to the start point
+MAX_TAGS_PER_STRETCH = 64
+MAX_TAG_CHARS = 255  # OpenStreetMap's own limit for a key or a value
+MAX_REASON_CHARS = 200  # of a server's message kept in a note or an error
+
 DUPLICATE_THRESHOLD_M = 50.0
 DUPLICATE_SHARE = 0.8  # two rides that share this much of their length both ways are the same ride
 DUPLICATE_STEP_M = 25.0  # sample spacing for that check
+DUPLICATE_WORK = 10_000_000  # point-to-segment distances the check may compute in one search
 USER_AGENT = f"gravel-route-planner/{__version__}"
 
 Fetch = Callable[[str], bytes]
 
 
 class NetworkError(RouteError):
-    """The server could not be reached at all; the search stops."""
+    """The server cannot be reached, is turning requests away or redirects them; the search stops."""
 
 
 class AnswerError(RouteError):
     """The server answered, but not with a usable route; that direction is skipped."""
+
+
+def clip(text: str, limit: int = MAX_REASON_CHARS) -> str:
+    return text if len(text) <= limit else text[:limit] + "..."
 
 
 def compass(heading_deg: float) -> str:
@@ -127,52 +149,136 @@ def waypoints(shape: str, start: Tuple[float, float], heading_deg: float, straig
 
 # --- talking to the server ----------------------------------------------------
 
+_REDIRECTED = (
+    "the server redirected the request (HTTP {code}); give the address it redirects to "
+    "with --server-base if you trust it"
+)
+
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Refuse redirects, so requests only ever go to the server that was given."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102 (urllib's signature)
-        raise NetworkError(
-            f"the server redirected the request (HTTP {code}); give the address it redirects to "
-            "with --server-base if you trust it"
-        )
+        raise NetworkError(_REDIRECTED.format(code=code))
 
 
-def _snippet(data: bytes, limit: int = 200) -> str:
-    text = " ".join(data.decode("utf-8", "replace").split())
-    return text[:limit] + ("..." if len(text) > limit else "")
+def _snippet(data: bytes, limit: int = MAX_REASON_CHARS) -> str:
+    return clip(" ".join(data[: 4 * limit].decode("utf-8", "replace").split()), limit)
 
 
-def http_fetch(url: str, timeout: float = TIMEOUT_S, limit: int = MAX_ANSWER_BYTES) -> bytes:
-    """GET ``url`` (http or https only) and return at most ``limit`` bytes of the answer."""
+def _get(url: str, host: str, timeout: float, limit: int) -> bytes:
+    # An empty ProxyHandler turns off proxies from the environment and the system
+    # settings: the request goes to the server that was given, or nowhere.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/geo+json, application/json"})
+    try:
+        with opener.open(request, timeout=timeout) as answer:
+            data = answer.read(limit + 1)
+    except urllib.error.HTTPError as exc:
+        if 300 <= exc.code < 400:  # a redirect urllib did not hand to _NoRedirect (308 before Python 3.11, or to another scheme)
+            raise NetworkError(_REDIRECTED.format(code=exc.code)) from None
+        if exc.code in (429, 503):
+            raise NetworkError(f"the server is busy or limiting requests (HTTP {exc.code}); try again later") from None
+        try:
+            body = exc.read(4096)
+        except (OSError, http.client.HTTPException):
+            body = b""
+        detail = _snippet(body) or _snippet(str(exc.reason).encode("utf-8", "replace"))
+        raise AnswerError(f"the server answered HTTP {exc.code}: {detail}") from None
+    except urllib.error.URLError as exc:
+        raise NetworkError(f"cannot reach {host}: {clip(str(exc.reason))}") from None
+    except (socket.timeout, TimeoutError):
+        raise NetworkError(f"{host} did not answer within {timeout:g} seconds") from None
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        raise NetworkError(f"cannot reach {host}: {clip(str(exc))}") from None
+    if len(data) > limit:
+        raise AnswerError(f"the answer is larger than {limit / (1024 * 1024):g} MB")
+    return data
+
+
+def http_fetch(url: str, timeout: float = TIMEOUT_S, limit: int = MAX_ANSWER_BYTES, deadline: float = DEADLINE_S) -> bytes:
+    """GET ``url`` (http or https only) and return at most ``limit`` bytes of the answer.
+
+    ``timeout`` bounds each read and ``deadline`` the whole request: the
+    request runs in a helper thread, so a server that sends its answer a byte
+    at a time, or never finishes its headers, cannot hold the search.
+    """
     try:
         parts = urllib.parse.urlsplit(url)
         host = parts.hostname
     except ValueError as exc:
         raise NetworkError(f"invalid server address ({exc})") from None
     if parts.scheme not in ("http", "https") or not host:
-        raise NetworkError(f"only http and https server addresses are supported, not {url!r}")
-    opener = urllib.request.build_opener(_NoRedirect)
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/geo+json, application/json"})
-    try:
-        with opener.open(request, timeout=timeout) as answer:
-            data = answer.read(limit + 1)
-    except urllib.error.HTTPError as exc:
+        raise NetworkError(f"only http and https server addresses are supported, not {clip(repr(url))}")
+    box: Dict[str, object] = {}
+
+    def work() -> None:
         try:
-            body = exc.read(4096)
-        except (OSError, http.client.HTTPException):
-            body = b""
-        detail = _snippet(body) or str(exc.reason)
-        raise AnswerError(f"the server answered HTTP {exc.code}: {detail}") from None
-    except urllib.error.URLError as exc:
-        raise NetworkError(f"cannot reach {host}: {exc.reason}") from None
-    except (socket.timeout, TimeoutError):
-        raise NetworkError(f"{host} did not answer within {timeout:g} seconds") from None
-    except (OSError, http.client.HTTPException, ValueError) as exc:
-        raise NetworkError(f"cannot reach {host}: {exc}") from None
-    if len(data) > limit:
-        raise AnswerError(f"the answer is larger than {limit // (1024 * 1024)} MB")
-    return data
+            box["data"] = _get(url, host, timeout, limit)
+        except BaseException as exc:  # handed to the caller below
+            box["error"] = exc
+
+    worker = threading.Thread(target=work, name="route-planner-fetch", daemon=True)
+    worker.start()
+    worker.join(deadline)
+    if worker.is_alive():
+        raise NetworkError(f"{host} took longer than {deadline:g} seconds to answer")
+    if "error" in box:
+        raise box["error"]  # type: ignore[misc]
+    return box["data"]  # type: ignore[return-value]
+
+
+# --- checking an answer -------------------------------------------------------
+
+_TAG_KEY = re.compile(r"[A-Za-z0-9_:.\-]{1,%d}" % MAX_TAG_CHARS)
+_UNSEEN = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}  # control, format, surrogate, private, unassigned, separators
+
+
+def _clean_tags(tags: Dict[str, str]) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    for key, value in tags.items():
+        if len(out) >= MAX_TAGS_PER_STRETCH:
+            break
+        if not isinstance(key, str) or not isinstance(value, str) or not _TAG_KEY.fullmatch(key):
+            continue
+        kept = "".join(c for c in value[: 4 * MAX_TAG_CHARS] if unicodedata.category(c) not in _UNSEEN)
+        kept = " ".join(kept.split())[:MAX_TAG_CHARS].rstrip()
+        if kept:
+            out[key] = kept
+    return out
+
+
+def clean_tags(route: Route) -> None:
+    """Reduce the answer's way tags to what a map can hold, in place.
+
+    Keys must look like OpenStreetMap keys, values lose invisible characters
+    and anything past OpenStreetMap's 255-character limit, and a stretch keeps
+    at most MAX_TAGS_PER_STRETCH tags. The screen, the listing and a saved GPX
+    file then all see the same tags.
+    """
+    done: Dict[int, Optional[Dict[str, str]]] = {}
+    for i, tags in enumerate(route.seg_tags):
+        if not tags:
+            continue
+        key = id(tags)
+        if key not in done:
+            done[key] = _clean_tags(tags) or None
+        route.seg_tags[i] = done[key]
+
+
+def check_answer(route: Route, start: Tuple[float, float], target_m: float) -> None:
+    """Refuse an answer that is not plausibly the ride that was asked for."""
+    if len(route.points) > MAX_ANSWER_POINTS:
+        raise AnswerError(
+            f"the answer has {len(route.points):,} points, more than the {MAX_ANSWER_POINTS:,} this tool accepts"
+        )
+    for end in (route.points[0], route.points[-1]):
+        if haversine_m(start[0], start[1], end.lat, end.lon) > NEAR_START_M:
+            raise AnswerError(f"the answer does not start and end within {NEAR_START_M / 1000:g} km of the start")
+    ratio = route.length_m() / target_m
+    if ratio > MAX_LENGTH_RATIO:
+        raise AnswerError(f"the answer is {ratio:.0f} times the target length")
+    clean_tags(route)
 
 
 # --- the search ---------------------------------------------------------------
@@ -224,7 +330,8 @@ class SearchResult:
     rides: List[Ride] = field(default_factory=list)  # ranked; duplicates carry duplicate_of
     failed: List[Skipped] = field(default_factory=list)
     not_tried: List[str] = field(default_factory=list)
-    stopped: Optional[str] = None  # why the search stopped early, if the server went away part-way
+    stopped: Optional[str] = None  # why the search stopped early, if it did
+    repeats_unchecked: bool = False  # the check for repeated rides ran out of its work budget
 
     @property
     def listed(self) -> List[Ride]:
@@ -247,8 +354,24 @@ def first_requests(start, target_m, shape, directions, profile, server) -> List[
 def check_target(target_m: float) -> None:
     if not (math.isfinite(target_m) and MIN_TARGET_M <= target_m <= MAX_TARGET_M):
         raise RouteError(
-            f"the ride length must be {MIN_TARGET_M / 1609.344:.0f} to {MAX_TARGET_M / 1609.344:.0f} miles"
+            f"the ride length must be {MIN_TARGET_M / 1000:g} to {MAX_TARGET_M / 1000:g} km "
+            f"({MIN_TARGET_M / 1609.344:.1f} to {MAX_TARGET_M / 1609.344:.0f} miles)"
         )
+
+
+def check_settings(start, target_m, shape, directions, profile, server, max_requests, tolerance, pause_s) -> None:
+    """Refuse settings the search cannot use, before any request is sent."""
+    check_target(target_m)
+    if shape not in SHAPES:
+        raise RouteError(f"shape must be one of {', '.join(SHAPES)}")
+    headings(directions)
+    if not 1 <= max_requests <= MAX_REQUESTS:
+        raise RouteError(f"the request limit must be 1 to {MAX_REQUESTS}")
+    if not (math.isfinite(tolerance) and 0 < tolerance < 1):
+        raise RouteError("the distance tolerance must be between 0 and 100%")
+    if not (math.isfinite(pause_s) and 0 <= pause_s <= MAX_PAUSE_S):
+        raise RouteError(f"the pause between requests must be 0 to {MAX_PAUSE_S:g} seconds")
+    brouter_api_url([start, start], profile, server)  # checks the start, the profile name and the server address
 
 
 def search(
@@ -272,36 +395,35 @@ def search(
     """
     fetch = fetch or http_fetch
     sleep = sleep or time.sleep
-    check_target(target_m)
-    if shape not in SHAPES:
-        raise RouteError(f"shape must be one of {', '.join(SHAPES)}")
-    if not 1 <= max_requests <= MAX_REQUESTS:
-        raise RouteError(f"the request limit must be 1 to {MAX_REQUESTS}")
-    if not (math.isfinite(tolerance) and 0 < tolerance < 1):
-        raise RouteError("the distance tolerance must be between 0 and 100%")
+    profile = kind.profile if profile is None else profile
+    check_settings(start, target_m, shape, directions, profile, server, max_requests, tolerance, pause_s)
     limits = limits or Limits()
     limits.validate()
-    profile = profile or kind.profile
-    brouter_api_url([start, start], profile, server)  # checks the profile name and server address before any request
     result = SearchResult(start, target_m, kind, shape, profile, server, directions, tolerance)
     factors: List[float] = []
     todo = headings(directions)
 
     def ask(pts) -> Route:
+        url = brouter_api_url(pts, profile, server)  # refuses a waypoint off the map before anything is sent
         if result.requests:
             sleep(pause_s)
         result.requests += 1
-        data = fetch(brouter_api_url(pts, profile, server))
+        data = fetch(url)
+        if len(data) > MAX_ANSWER_BYTES:
+            raise AnswerError(f"the answer is larger than {MAX_ANSWER_BYTES / (1024 * 1024):g} MB")
         if not data.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"{"):
             raise AnswerError(f"the server did not send GeoJSON: {_snippet(data)}")
         route = route_from_bytes(data, "the server's answer")
-        for end in (route.points[0], route.points[-1]):
-            if haversine_m(start[0], start[1], end.lat, end.lon) > NEAR_START_M:
-                raise AnswerError(f"the answer does not start and end within {NEAR_START_M / 1000:g} km of the start")
+        check_answer(route, start, target_m)
         return route
 
+    def keep(name, h, best, attempts) -> None:
+        result.rides.append(_measure(name, h, best[1], best[2], kind, limits, target_m, tolerance, attempts))
+
+    last_reason, same = None, 0
     for i, h in enumerate(todo):
         name = compass(h)
+        rest = [compass(x) for x in todo[i + 1 :]]
         if result.requests >= max_requests:
             result.not_tried.append(name)
             continue
@@ -321,8 +443,7 @@ def search(
                 observed = got / straight
                 if MIN_FACTOR <= observed <= MAX_FACTOR:
                     factors.append(observed)
-                directions_left = len(todo) - i - 1
-                can_retry = attempts == 1 and result.requests + directions_left < max_requests
+                can_retry = attempts == 1 and result.requests + len(rest) < max_requests
                 if miss <= tolerance or not can_retry or not MIN_FACTOR <= observed <= MAX_FACTOR:
                     break
                 factor = observed
@@ -330,23 +451,36 @@ def search(
             if not result.rides and best is None:
                 raise
             # The server stopped answering part-way: keep the rides found so far and say so.
-            result.stopped = str(exc)
+            result.stopped = clip(str(exc))
             if best is None:
                 result.not_tried.append(name)
             else:
-                result.rides.append(_measure(name, h, best[1], best[2], kind, limits, target_m, tolerance, attempts))
-            result.not_tried.extend(compass(x) for x in todo[i + 1 :])
+                keep(name, h, best, attempts)
+            result.not_tried.extend(rest)
             break
         except RouteError as exc:
             if best is None:
-                result.failed.append(Skipped(name, str(exc)))
+                reason = clip(str(exc))
+                result.failed.append(Skipped(name, reason))
+                same = same + 1 if reason == last_reason else 1
+                last_reason = reason
+                if same >= SAME_FAILURES_STOP:
+                    # Asking again would only repeat the same failure (a profile the server lacks, say).
+                    result.stopped = f"{same} directions in a row failed the same way"
+                    result.not_tried.extend(rest)
+                    break
                 continue
         assert best is not None
-        result.rides.append(_measure(name, h, best[1], best[2], kind, limits, target_m, tolerance, attempts))
+        last_reason, same = None, 0
+        keep(name, h, best, attempts)
 
     if not result.rides:
-        reasons = "; ".join(f"{s.direction}: {s.reason}" for s in result.failed) or "no direction was tried"
-        raise RouteError(f"no ride found ({reasons})")
+        reasons: List[str] = []
+        for skipped in result.failed:
+            if skipped.reason not in reasons:
+                reasons.append(skipped.reason)
+        detail = "; ".join(reasons[:3]) or "no direction was tried"
+        raise RouteError(f"no ride found ({detail})")
     _rank(result)
     return result
 
@@ -376,14 +510,13 @@ SHARE_STEP = 0.05  # surface shares this close count as a tie, so a small differ
 
 
 def rank_key(ride: Ride, result: SearchResult) -> tuple:
-    """Nothing flagged first, then the right length, then not an out-and-back (for loops), then the
-    preferred surface, then the least distance ridden twice, then the closest to the target length."""
+    """The order of the listing; ``ranking_note`` says the same in words."""
     wrong_shape = result.shape == "loop" and ride.shape.kind not in ("loop", "lollipop")
     return (
         ride.needs_attention,
         not ride.within_tolerance,
         wrong_shape,
-        -math.floor(ride.prefer_share / SHARE_STEP + 1e-9),
+        -math.floor(ride.prefer_share / SHARE_STEP + 1e-9) if result.kind.prefer else 0,
         round(ride.shape.retraced_share, 2) if result.shape == "loop" else 0.0,
         abs(ride.distance_m / result.target_m - 1.0),
         ride.heading_deg,
@@ -391,55 +524,105 @@ def rank_key(ride: Ride, result: SearchResult) -> tuple:
 
 
 def ranking_note(result: SearchResult) -> str:
-    parts = ["nothing flagged first", f"then within {100 * result.tolerance:.0f}% of the target length"]
+    parts = [
+        "rides with nothing flagged and way tags on most of the distance first",
+        f"then within {100 * result.tolerance:.0f}% of the target length",
+    ]
     if result.shape == "loop":
-        parts.append("then loops and lollipops before out-and-backs")
+        parts.append("then loops and lollipops before other shapes")
     if result.kind.prefer:
         parts.append(f"then the highest {result.kind.prefer} share (in {100 * SHARE_STEP:.0f}% steps)")
     if result.shape == "loop":
-        parts.append("then the least distance ridden twice")
+        parts.append("then the least distance ridden twice (in 1% steps)")
     parts.append("then the closest to the target length")
-    return "Ranked by: " + ", ".join(parts) + "."
+    return "Ranked by: " + ", ".join(parts) + ". Ties go clockwise from north."
+
+
+# --- repeats --------------------------------------------------------------------
+
+
+class _Work:
+    """A budget of distance computations shared by every comparison in one search."""
+
+    def __init__(self, budget: int) -> None:
+        self.left = budget
+
+
+def _geometry(route: Route, proj: LocalProjection):
+    """(samples every DUPLICATE_STEP_M, segment index) of a route, or None if it cannot be sampled."""
+    line = [proj.to_xy(lat, lon) for lat, lon in route.latlons()]
+    try:
+        return sample_line(line, DUPLICATE_STEP_M), SegmentIndex(line)
+    except RouteError:
+        return None
+
+
+def _near(x: float, y: float, index: SegmentIndex, work: _Work) -> bool:
+    """True when the indexed line passes within DUPLICATE_THRESHOLD_M of (x, y).
+
+    The threshold is no more than a cell, so only the point's cell and its
+    eight neighbors can hold a segment that close.
+    """
+    cx, cy = int(math.floor(x / index.cell)), int(math.floor(y / index.cell))
+    line = index.line
+    for gx in (cx - 1, cx, cx + 1):
+        for gy in (cy - 1, cy, cy + 1):
+            for i in index.buckets.get((gx, gy), ()):
+                work.left -= 1
+                (x1, y1), (x2, y2) = line[i], line[i + 1]
+                if point_segment_m(x, y, x1, y1, x2, y2) <= DUPLICATE_THRESHOLD_M:
+                    return True
+                if work.left <= 0:
+                    return False
+    return False
+
+
+def _follows(samples, index: SegmentIndex, work: _Work) -> bool:
+    """True when at least DUPLICATE_SHARE of the samples lie within DUPLICATE_THRESHOLD_M of the indexed line.
+
+    The count stops as soon as the answer is known, so rides far apart are
+    cheap to tell apart, and it gives up (not a repeat) when the work budget
+    runs out.
+    """
+    if not samples:
+        return False
+    allowed_misses = len(samples) - math.ceil(DUPLICATE_SHARE * len(samples) - 1e-9)
+    misses = 0
+    for x, y, _ in samples:
+        if not _near(x, y, index, work):
+            misses += 1
+            if misses > allowed_misses:
+                return False
+        if work.left <= 0:
+            return False
+    return True
+
+
+def _same(a, b, work: _Work) -> bool:
+    return a is not None and b is not None and _follows(a[0], b[1], work) and _follows(b[0], a[1], work)
+
+
+def same_ride(a: Route, b: Route, work: Optional[_Work] = None) -> bool:
+    """True when each route follows the other for at least DUPLICATE_SHARE of its length."""
+    proj = LocalProjection.around(a.latlons() + b.latlons())
+    return _same(_geometry(a, proj), _geometry(b, proj), work or _Work(DUPLICATE_WORK))
 
 
 def _rank(result: SearchResult) -> None:
     result.rides.sort(key=lambda r: rank_key(r, result))
-    kept: List[Ride] = []
-    for ride in result.rides:
-        for other in kept:
-            if same_ride(other.route, ride.route):
-                ride.duplicate_of = other.rank
+    proj = LocalProjection(*result.start)
+    work = _Work(DUPLICATE_WORK)
+    shapes = [_geometry(ride.route, proj) for ride in result.rides]
+    kept: List[int] = []
+    for i, ride in enumerate(result.rides):
+        for k in kept:
+            if _same(shapes[k], shapes[i], work):
+                ride.duplicate_of = result.rides[k].rank
                 break
         else:
-            kept.append(ride)
+            kept.append(i)
             ride.rank = len(kept)
-
-
-def _follows(samples, index: SegmentIndex) -> bool:
-    """True when at least DUPLICATE_SHARE of the samples lie within DUPLICATE_THRESHOLD_M of the indexed line.
-
-    The search around each sample stops at the threshold, and the count stops
-    as soon as the answer is known, so rides far apart are cheap to tell apart.
-    """
-    allowed_misses = int((1.0 - DUPLICATE_SHARE) * len(samples))
-    misses = 0
-    for x, y, _ in samples:
-        if index.nearest(x, y, DUPLICATE_THRESHOLD_M) > DUPLICATE_THRESHOLD_M:
-            misses += 1
-            if misses > allowed_misses:
-                return False
-    return bool(samples)
-
-
-def same_ride(a: Route, b: Route) -> bool:
-    """True when each route follows the other for at least DUPLICATE_SHARE of its length."""
-    proj = LocalProjection.around(a.latlons() + b.latlons())
-    line_a = [proj.to_xy(lat, lon) for lat, lon in a.latlons()]
-    line_b = [proj.to_xy(lat, lon) for lat, lon in b.latlons()]
-    return (
-        _follows(sample_line(line_a, DUPLICATE_STEP_M), SegmentIndex(line_b))
-        and _follows(sample_line(line_b, DUPLICATE_STEP_M), SegmentIndex(line_a))
-    )
+    result.repeats_unchecked = work.left <= 0
 
 
 def ride_name(result: SearchResult, ride: Ride) -> str:

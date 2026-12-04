@@ -190,6 +190,36 @@ class CommandTest(unittest.TestCase):
         self.assertNotRegex(out, "[\x00-\x08\x0b-\x1f\x7f\u200b\u200f\u061c\u2028\u2029]")
         self.assertEqual(json.loads(js)["name"], name)  # JSON escapes them, so it keeps them
 
+    def test_an_unpaired_surrogate_in_a_file_is_not_an_internal_error(self):
+        # JSON may carry half of a surrogate pair, which cannot be written to a terminal at all.
+        text = (
+            '{"type": "Feature", "properties": {"name": "Half \\ud800 pair", "messages": ['
+            '["Longitude", "Latitude", "Elevation", "Distance", "WayTags"],'
+            '["300000", "210000", "2", "1100", "highway=path mtb:scale=4\\udfff"]]},'
+            '"geometry": {"type": "LineString", "coordinates": [[0.3, 0.2, 1], [0.3, 0.21, 2]]}}'
+        )
+        with TempDir() as t:
+            path = t.write("surrogate.geojson", text)
+            for cmd in ("analyze", "screen"):
+                with self.subTest(cmd=cmd):
+                    out, err = io.StringIO(), io.StringIO()
+                    # a strict UTF-8 stream, as a real terminal or pipe is
+                    strict = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", errors="strict")
+                    with contextlib.redirect_stdout(strict), contextlib.redirect_stderr(err):
+                        code = main([cmd, path])
+                        strict.flush()
+                    self.assertIn(code, (0, 1))
+                    self.assertNotIn("internal error", err.getvalue())
+                    self.assertIn(b"Half  pair", strict.buffer.getvalue())
+
+    def test_a_huge_value_quoted_in_an_error_is_cut(self):
+        doc = '{"type": "Feature", "geometry": {"type": "LineString", "coordinates": [["' + "9" * 200_000 + '", 0], [0, 0]]}}'
+        with TempDir() as t:
+            code, out, err = run_cli("analyze", t.write("huge.geojson", doc))
+        self.assertEqual(code, 2)
+        self.assertLess(len(err), 2200)
+        self.assertTrue(err.rstrip().endswith("..."))
+
     def test_negative_coordinates_and_conflicting_link_options(self):
         code, out, err = run_cli("link", "--point", "-33.90,151.20", "--point", "-33.91,-151.21", "--json")
         self.assertEqual((code, err), (0, ""))
@@ -218,7 +248,7 @@ class CommandTest(unittest.TestCase):
         self.assertIn("Verdict: OK", out)
 
     def test_help_for_every_command(self):
-        for cmd in ("analyze", "screen", "fit", "predict", "compare", "link", "report", "demo-files"):
+        for cmd in ("analyze", "screen", "fit", "predict", "compare", "link", "report", "find", "demo-files"):
             code, out, _ = run_cli(cmd, "--help")
             self.assertEqual(code, 0, cmd)
             self.assertIn("usage:", out)

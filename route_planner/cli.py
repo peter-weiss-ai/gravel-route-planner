@@ -3,7 +3,7 @@
 Exit codes: 0 when nothing needs attention; 1 when ``screen`` flags a stretch
 or cannot screen most of the route (more than half of it has no way tags),
 ``compare`` finds a difference (``report`` follows ``screen``), or ``find``
-lists no ride that is both unflagged and the right length; and 2 for
+stops early or lists no ride that is both unflagged and the right length; and 2 for
 errors such as a missing or unreadable file. An unexpected internal error is
 also reported on a single line and exits with code 2, so it never looks like
 a flag.
@@ -56,10 +56,11 @@ TAG_NOTE = (
 )
 
 # Control characters (except tab), format characters (bidirectional marks and
-# overrides, zero-width characters) and line and paragraph separators. Route
+# overrides, zero-width characters), unpaired surrogates (which cannot be
+# printed at all) and line and paragraph separators. Route
 # names, way tags and ride names come from input files, and a shared file could
 # otherwise send terminal escape sequences, reorder text or hide it.
-_HIDDEN_CATEGORIES = {"Cc", "Cf", "Zl", "Zp"}
+_HIDDEN_CATEGORIES = {"Cc", "Cf", "Cs", "Zl", "Zp"}
 
 
 def printable(text: str) -> str:
@@ -503,6 +504,7 @@ def link_text(d: dict) -> List[str]:
 
 DEFAULT_TOP = 5
 MAX_TOP = 16
+MAX_FLAGGED_LISTED = 20  # flagged stretches per ride in the JSON output; flagged_count has the total
 
 
 def _target_m(args) -> float:
@@ -520,10 +522,27 @@ def _find_header(args, target_m: float, kind) -> str:
     )
 
 
-def find_dry_run(args) -> dict:
+def _find_settings(args):
+    """Everything find checks before it sends a request; the dry run checks the same things."""
+    if not 1 <= args.top <= MAX_TOP:
+        raise RouteError(f"--top must be 1 to {MAX_TOP}")
     target = _target_m(args)
     kind = finder.KINDS[args.kind]
-    profile = args.profile or kind.profile
+    profile = kind.profile if args.profile is None else args.profile
+    start = tuple(args.near)
+    finder.check_settings(
+        start, target, args.shape, args.directions, profile, args.server_base,
+        args.max_requests, args.tolerance_pct / 100.0, args.pause,
+    )
+    brouter_web_url([start, start], profile, args.web_base)  # checks the brouter-web address
+    limits = _limits(args)
+    limits.validate()
+    model = _model_from_args(args) if (args.rides or args.model) else None
+    return target, kind, profile, limits, model
+
+
+def find_dry_run(args) -> dict:
+    target, kind, profile, _, _ = _find_settings(args)
     first = finder.first_requests(tuple(args.near), target, args.shape, args.directions, profile, args.server_base)
     return {
         "header": _find_header(args, target, kind),
@@ -560,8 +579,10 @@ def _ride_dict(result, ride, web_base: str, model: Optional[PaceModel], saved: O
         "surface_share": {c: res.class_m[c] / total for c in res.class_m},
         "untagged_share": res.untagged_m / total,
         "flagged_m": res.flagged_m,
+        "flagged_count": len(res.flagged),
         "flagged": [
-            {"start_m": f.start_m, "end_m": f.end_m, "reasons": f.reasons, "tags": f.tags} for f in res.flagged
+            {"start_m": f.start_m, "end_m": f.end_m, "reasons": [finder.clip(x) for x in f.reasons], "tags": f.tags}
+            for f in res.flagged[:MAX_FLAGGED_LISTED]
         ],
         "needs_attention": ride.needs_attention,
         "within_tolerance": ride.within_tolerance,
@@ -576,39 +597,79 @@ def _ride_dict(result, ride, web_base: str, model: Optional[PaceModel], saved: O
     return d
 
 
+ALL_RIDE_FILES = finder.save_names(MAX_TOP)
+
+
+def _ride_files_present(folder: str) -> List[str]:
+    """ride-N.gpx names already in the folder (a dangling link counts, so it is never replaced unasked)."""
+    return [n for n in ALL_RIDE_FILES if os.path.lexists(os.path.join(folder, n))]
+
+
+def _prepare_save_dir(folder: str, force: bool) -> bool:
+    """Make sure the rides can be saved before any request is sent; True if the folder was created here."""
+    created = False
+    try:
+        if not os.path.isdir(folder):
+            if os.path.lexists(folder):
+                raise RouteError(f"cannot write to {folder}: it is not a folder")
+            os.makedirs(folder)
+            created = True
+    except OSError as exc:
+        raise RouteError(f"cannot write to {folder}: {exc.strerror or exc}") from None
+    if not os.access(folder, os.W_OK | os.X_OK):
+        raise RouteError(f"cannot write to {folder}: permission denied")
+    existing = _ride_files_present(folder)
+    if existing and not force:
+        raise RouteError(
+            f"{folder} already has {', '.join(existing)}; use --force to replace them or choose another folder"
+        )
+    return created
+
+
+def _save_rides(folder: str, force: bool, result, listed) -> tuple:
+    """Write the listed rides; with --force, also remove higher-numbered files from an earlier search."""
+    saved, removed = {}, []
+    try:
+        for ride, fname in zip(listed, ALL_RIDE_FILES):
+            path = os.path.join(folder, fname)
+            if not force and os.path.lexists(path):  # it appeared while the search ran
+                raise RouteError(f"{path} appeared during the search; nothing was overwritten")
+            atomic_write_text(path, route_gpx_text(ride.route, finder.ride_name(result, ride), "route_planner find"))
+            saved[ride.rank] = path
+        if force:
+            for fname in ALL_RIDE_FILES[len(listed):]:
+                path = os.path.join(folder, fname)
+                if os.path.lexists(path):
+                    os.remove(path)
+                    removed.append(fname)
+    except OSError as exc:
+        raise RouteError(f"cannot write to {folder}: {exc.strerror or exc}") from None
+    return saved, removed
+
+
 def find_data(args, fetch=None, sleep=None) -> dict:
-    target = _target_m(args)
-    kind = finder.KINDS[args.kind]
-    limits = _limits(args)
-    model = _model_from_args(args) if (args.rides or args.model) else None
-    names = finder.save_names(args.top)
-    if args.save_dir and not args.force:
-        existing = [n for n in names if os.path.exists(os.path.join(args.save_dir, n))]
-        if existing:
-            raise RouteError(
-                f"{args.save_dir} already has {', '.join(existing)}; use --force to overwrite or choose another folder"
-            )
+    target, kind, profile, limits, model = _find_settings(args)
+    created = _prepare_save_dir(args.save_dir, args.force) if args.save_dir else False
     extra = {}
     if fetch is not None:
         extra["fetch"] = fetch
     if sleep is not None:
         extra["sleep"] = sleep
-    result = finder.search(
-        tuple(args.near), target, kind, args.shape, args.directions, limits,
-        server=args.server_base, profile=args.profile, max_requests=args.max_requests,
-        tolerance=args.tolerance_pct / 100.0, pause_s=args.pause, **extra,
-    )
+    try:
+        result = finder.search(
+            tuple(args.near), target, kind, args.shape, args.directions, limits,
+            server=args.server_base, profile=profile, max_requests=args.max_requests,
+            tolerance=args.tolerance_pct / 100.0, pause_s=args.pause, **extra,
+        )
+    except BaseException:
+        if created:  # leave no empty folder behind a failed search
+            try:
+                os.rmdir(args.save_dir)
+            except OSError:
+                pass
+        raise
     listed = result.listed[: args.top]
-    saved = {}
-    if args.save_dir:
-        try:
-            os.makedirs(args.save_dir, exist_ok=True)
-            for ride, fname in zip(listed, names):
-                path = os.path.join(args.save_dir, fname)
-                atomic_write_text(path, route_gpx_text(ride.route, finder.ride_name(result, ride), "route_planner find"))
-                saved[ride.rank] = path
-        except OSError as exc:
-            raise RouteError(f"cannot write to {args.save_dir}: {exc.strerror or exc}") from None
+    saved, removed = _save_rides(args.save_dir, args.force, result, listed) if args.save_dir else ({}, [])
     return {
         "header": _find_header(args, target, kind),
         "kind": kind.name,
@@ -627,6 +688,8 @@ def find_data(args, fetch=None, sleep=None) -> dict:
         "failed": [{"direction": f.direction, "reason": f.reason} for f in result.failed],
         "not_tried": result.not_tried,
         "stopped": result.stopped,
+        "repeats_unchecked": result.repeats_unchecked,
+        "removed": removed,
         "ranking": finder.ranking_note(result),
         "has_times": model is not None,
     }
@@ -688,11 +751,13 @@ def find_text(d: dict) -> List[str]:
         out.append("  Not listed: " + "; ".join(notes))
     if d["stopped"]:
         out.append(f"  The search stopped early: {d['stopped']}")
+    if d["repeats_unchecked"]:
+        out.append("  The check for repeated rides ran out of its work limit, so some rides listed may repeat others.")
     out.append("")
     for r in d["rides"]:
         if r["flagged"]:
             f = r["flagged"][0]
-            more = f" and {len(r['flagged']) - 1} more" if len(r["flagged"]) > 1 else ""
+            more = f" and {r['flagged_count'] - 1} more" if r["flagged_count"] > 1 else ""
             out.append(f"  #{r['rank']} flagged {mile_range(f['start_m'], f['end_m'])}{more}: " + "; ".join(f["reasons"]))
     if any(r["flagged"] for r in d["rides"]):
         out.append("")
@@ -705,18 +770,20 @@ def find_text(d: dict) -> List[str]:
         which = names[0] if len(names) == 1 else f"{names[0]} to {names[-1]}"
         out.append("")
         out.append(f"  Saved {which} in {os.path.dirname(saved[0]) or '.'} (GPX with way tags, so report and compare can read them)")
+    if d["removed"]:
+        out.append("  Removed from an earlier search: " + ", ".join(d["removed"]))
     out += [
         "",
         "  " + d["ranking"],
-        "  Each ride's waypoints went to the server; nothing else left this computer.",
+        "  Sent to the server: each request's waypoints, the profile name and this tool's name and version. Nothing else.",
         "  " + TAG_NOTE,
     ]
     return out
 
 
 def find_needs_attention(d: dict) -> bool:
-    """Exit code 1 for find: no listed ride is both unflagged and the right length."""
-    return not any(not r["needs_attention"] and r["within_tolerance"] for r in d["rides"])
+    """Exit code 1 for find: the search stopped early, or no listed ride is both unflagged and the right length."""
+    return bool(d["stopped"]) or not any(not r["needs_attention"] and r["within_tolerance"] for r in d["rides"])
 
 
 # --- argument parsing -------------------------------------------------------
@@ -784,7 +851,8 @@ def build_parser() -> argparse.ArgumentParser:
         "integrity check, BRouter links, and a search for rides around a start point. Reads GPX and "
         "BRouter-style GeoJSON. Only find uses the network.",
         epilog="Exit codes: 0 nothing to flag; 1 something flagged or different, most of the route "
-        "has no way tags to screen, or find has no ride that is both unflagged and the right length; 2 error.",
+        "has no way tags to screen, or find stopped early or has no ride that is both unflagged and the right length; "
+        "2 error.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
@@ -858,7 +926,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-requests", type=int, default=finder.DEFAULT_MAX_REQUESTS,
                    help=f"most requests to send, 1 to {finder.MAX_REQUESTS} (default {finder.DEFAULT_MAX_REQUESTS})")
     p.add_argument("--pause", type=_non_negative, default=finder.DEFAULT_PAUSE_S,
-                   help=f"seconds between requests (default {finder.DEFAULT_PAUSE_S:g}; keep it for the shared public server)")
+                   help=f"seconds between requests, up to {finder.MAX_PAUSE_S:g} (default {finder.DEFAULT_PAUSE_S:g}; "
+                   "keep it for the shared public server)")
     p.add_argument("--profile", help="BRouter profile instead of the one --kind picks")
     p.add_argument("--server-base", default=DEFAULT_SERVER, help=f"BRouter server address (default {DEFAULT_SERVER})")
     p.add_argument("--web-base", default=DEFAULT_WEB, help=f"brouter-web address for the links (default {DEFAULT_WEB})")
@@ -866,7 +935,8 @@ def build_parser() -> argparse.ArgumentParser:
     src.add_argument("--rides", help="reference rides CSV, to add a predicted moving time")
     src.add_argument("--model", help="model file written by fit --save, to add a predicted moving time")
     p.add_argument("--save-dir", metavar="FOLDER", help="write the listed rides as ride-1.gpx, ride-2.gpx, ... here")
-    p.add_argument("--force", action="store_true", help="overwrite ride files already in --save-dir")
+    p.add_argument("--force", action="store_true",
+                   help="replace ride files already in --save-dir, and remove higher-numbered ones left by an earlier search")
     p.add_argument("--dry-run", action="store_true", help="print the first request for each direction and send nothing")
     _add_limits(p)
 
@@ -947,8 +1017,6 @@ def run(args) -> int:
         _emit(args, data, lines)
         return 1 if screen_needs_attention(s) else 0
     if cmd == "find":
-        if not 1 <= args.top <= MAX_TOP:
-            raise RouteError(f"--top must be 1 to {MAX_TOP}")
         if args.dry_run:
             d = find_dry_run(args)
             _emit(args, d, find_dry_run_text(d))
@@ -992,6 +1060,9 @@ def join_negative_points(argv: Sequence[str]) -> List[str]:
     return out
 
 
+MAX_ERROR_CHARS = 2000
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(join_negative_points(sys.argv[1:] if argv is None else list(argv)))
@@ -1001,7 +1072,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     try:
         return run(args)
     except RouteError as exc:
-        print(f"error: {printable(str(exc))}", file=sys.stderr)
+        text = printable(str(exc))
+        if len(text) > MAX_ERROR_CHARS:  # a message can quote a value from a file or a server
+            text = text[:MAX_ERROR_CHARS] + "..."
+        print(f"error: {text}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         print("interrupted", file=sys.stderr)
