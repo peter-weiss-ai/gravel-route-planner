@@ -72,6 +72,7 @@ MAX_REQUESTS = 40
 DEFAULT_PAUSE_S = 1.0  # between requests, to go easy on a shared server
 MAX_PAUSE_S = 60.0
 SAME_FAILURES_STOP = 3  # this many directions in a row failing the same way end the search
+SEARCH_DEADLINE_S = 600.0  # no new request starts after this long; the rides found so far are kept
 MIN_TARGET_M = 3_000.0
 MAX_TARGET_M = 300_000.0
 
@@ -83,6 +84,7 @@ MAX_ANSWER_POINTS = 50_000
 MAX_LENGTH_RATIO = 4.0  # an answer longer than this many times the target is refused
 NEAR_START_M = 5_000.0  # an answer must start and end this close to the start point
 MAX_TAGS_PER_STRETCH = 64
+MAX_ANSWER_TAGS = 50_000  # way tags in one answer, counting each message row once (a real 50 km ride has about 100)
 MAX_TAG_CHARS = 255  # OpenStreetMap's own limit for a key or a value
 MAX_REASON_CHARS = 200  # of a server's message kept in a note or an error
 
@@ -231,7 +233,10 @@ def http_fetch(url: str, timeout: float = TIMEOUT_S, limit: int = MAX_ANSWER_BYT
 # --- checking an answer -------------------------------------------------------
 
 _TAG_KEY = re.compile(r"[A-Za-z0-9_:.\-]{1,%d}" % MAX_TAG_CHARS)
-_UNSEEN = {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}  # control, format, surrogate, private, unassigned, separators
+# Control, format, surrogate and private-use characters, and line and paragraph
+# separators. Unassigned code points are kept: which ones are unassigned depends
+# on the Python version, and the cleaning should not.
+_UNSEEN = {"Cc", "Cf", "Cs", "Co", "Zl", "Zp"}
 
 
 def _clean_tags(tags: Dict[str, str]) -> Dict[str, str]:
@@ -257,12 +262,14 @@ def clean_tags(route: Route) -> None:
     file then all see the same tags.
     """
     done: Dict[int, Optional[Dict[str, str]]] = {}
+    same: Dict[tuple, Dict[str, str]] = {}  # rows with the same tags share one dict
     for i, tags in enumerate(route.seg_tags):
         if not tags:
             continue
         key = id(tags)
         if key not in done:
-            done[key] = _clean_tags(tags) or None
+            cleaned = _clean_tags(tags)
+            done[key] = same.setdefault(tuple(cleaned.items()), cleaned) if cleaned else None
         route.seg_tags[i] = done[key]
 
 
@@ -278,6 +285,11 @@ def check_answer(route: Route, start: Tuple[float, float], target_m: float) -> N
     ratio = route.length_m() / target_m
     if ratio > MAX_LENGTH_RATIO:
         raise AnswerError(f"the answer is {ratio:.0f} times the target length")
+    rows = {id(t): len(t) for t in route.seg_tags if t}
+    if sum(rows.values()) > MAX_ANSWER_TAGS:
+        raise AnswerError(
+            f"the answer carries {sum(rows.values()):,} way tags, more than the {MAX_ANSWER_TAGS:,} this tool accepts"
+        )
     clean_tags(route)
 
 
@@ -388,13 +400,17 @@ def search(
     tolerance: float = DEFAULT_TOLERANCE,
     pause_s: float = DEFAULT_PAUSE_S,
     sleep: Optional[Callable[[float], None]] = None,
+    clock: Optional[Callable[[], float]] = None,
 ) -> SearchResult:
     """Ask the server for one ride per direction, then measure, screen and rank them.
 
-    ``fetch`` and ``sleep`` default to ``http_fetch`` and ``time.sleep``; the tests pass stand-ins.
+    ``fetch``, ``sleep`` and ``clock`` default to ``http_fetch``, ``time.sleep``
+    and ``time.monotonic``; the tests pass stand-ins.
     """
     fetch = fetch or http_fetch
     sleep = sleep or time.sleep
+    clock = clock or time.monotonic
+    began = clock()
     profile = kind.profile if profile is None else profile
     check_settings(start, target_m, shape, directions, profile, server, max_requests, tolerance, pause_s)
     limits = limits or Limits()
@@ -405,6 +421,8 @@ def search(
 
     def ask(pts) -> Route:
         url = brouter_api_url(pts, profile, server)  # refuses a waypoint off the map before anything is sent
+        if result.requests and clock() - began >= SEARCH_DEADLINE_S:
+            raise NetworkError(f"the search reached its {SEARCH_DEADLINE_S / 60:g}-minute limit")
         if result.requests:
             sleep(pause_s)
         result.requests += 1

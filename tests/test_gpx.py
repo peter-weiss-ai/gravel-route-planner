@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 import unittest
 from unittest import mock
 
@@ -19,6 +20,17 @@ class WaytagsTest(unittest.TestCase):
     def test_value_with_spaces_and_equals(self):
         tags = parse_waytags("name=Example Track 1 note=a=b")
         self.assertEqual(tags, {"name": "Example Track 1", "note": "a=b"})
+
+    def test_a_value_of_many_words_parses_in_linear_time(self):
+        # Each word used to copy the whole value so far: a 1 MB value took
+        # seconds, and a 5 MB server answer minutes.
+        for first in ("b", "\U0001f600"):  # one wide character made the copies four times larger
+            with self.subTest(first=first):
+                started = time.perf_counter()
+                tags = parse_waytags("a=" + first + " x" * 500_000 + " c=d")
+                self.assertLess(time.perf_counter() - started, 1.5)
+                self.assertEqual(len(tags["a"]), len(first) + 2 * 500_000)
+                self.assertEqual(tags["c"], "d")
 
     def test_junk_tokens_are_ignored(self):
         self.assertEqual(parse_waytags("  =x lonely  "), {})

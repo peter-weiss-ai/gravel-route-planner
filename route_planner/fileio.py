@@ -83,3 +83,25 @@ def atomic_write_text(path: str, text: str) -> None:
         except OSError:
             pass
         raise
+
+
+def write_new_text(path: str, text: str) -> None:
+    """Write ``text`` to ``path``, which must not exist yet.
+
+    The name is claimed with O_EXCL, so a file or link that appears there in
+    the meantime is never overwritten or followed: the call fails with
+    FileExistsError instead. A half-written file is removed on any failure.
+    """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o666)  # the umask applies, as for any new file
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except BaseException:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        raise

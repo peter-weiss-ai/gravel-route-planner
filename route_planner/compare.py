@@ -28,10 +28,14 @@ LOOP_GAP_SHARE = 0.2  # the start-to-end gap must also be at most this share of 
 RETRACE_RADIUS_M = 30.0
 RETRACE_MIN_SEPARATION_M = 300.0
 SHAPE_SAMPLE_M = 25.0
-# Samples checked per grid cell for retracing. A route passes one 30 m cell
-# only a few times, so this changes nothing for a ride, but it stops many laps
-# of a tiny square from costing (samples in the cell) squared.
-RETRACE_CELL_CAP = 64
+# Nearby samples checked for each sample, over all nine cells around it. A
+# route passes one spot only a few times, so this changes nothing for a ride,
+# but it stops many laps of a tiny circuit from costing (samples nearby) squared.
+RETRACE_SAMPLE_CAP = 128
+# Samples whose retracing is checked. Past this (500 km at 25 m), every k-th
+# sample is checked and the share is estimated from those, so the work stays
+# bounded however long the route is.
+MAX_SHAPE_CHECKS = 20_000
 
 
 def _project(routes: Sequence[Route]) -> LocalProjection:
@@ -343,20 +347,24 @@ def route_shape(route: Route) -> Shape:
         grid[(int(math.floor(x / cell)), int(math.floor(y / cell)))].append(i)
     retraced = 0
     r2 = RETRACE_RADIUS_M * RETRACE_RADIUS_M
-    for i, (x, y, d) in enumerate(samples):
+    stride = max(1, math.ceil(n / MAX_SHAPE_CHECKS))
+    checked = range(0, n, stride)
+    for i in checked:
+        x, y, d = samples[i]
         cx, cy = int(math.floor(x / cell)), int(math.floor(y / cell))
         hit = False
+        # Samples within the separation are at most a few dozen (they are
+        # SHAPE_SAMPLE_M apart along the route) and skipped cheaply; the others
+        # examined are capped.
+        examined = 0
         for gx in (cx - 1, cx, cx + 1):
             for gy in (cy - 1, cy, cy + 1):
-                # Samples within the separation are at most a few dozen and
-                # skipped cheaply; the others examined are capped.
-                examined = 0
                 for j in grid.get((gx, gy), ()):
                     xj, yj, dj = samples[j]
                     if abs(dj - d) < RETRACE_MIN_SEPARATION_M:
                         continue
                     examined += 1
-                    if examined > RETRACE_CELL_CAP:
+                    if examined > RETRACE_SAMPLE_CAP:
                         break
                     if (xj - x) ** 2 + (yj - y) ** 2 > r2:
                         continue
@@ -364,13 +372,13 @@ def route_shape(route: Route) -> Shape:
                     if turn > math.radians(120):
                         hit = True
                         break
-                if hit:
+                if hit or examined > RETRACE_SAMPLE_CAP:
                     break
-            if hit:
+            if hit or examined > RETRACE_SAMPLE_CAP:
                 break
         if hit:
             retraced += 1
-    share = retraced / n if n else 0.0
+    share = retraced / len(checked) if n else 0.0
     # A short or straight route also has its ends close together, so the gap
     # must be small next to the route's length too.
     length = samples[-1][2] if samples else 0.0

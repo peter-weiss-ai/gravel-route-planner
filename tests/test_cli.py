@@ -325,6 +325,17 @@ class ErrorTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("usage:", out)
 
+    def test_a_terminal_that_is_not_utf8_gets_escapes_not_an_error(self):
+        with TempDir() as t:
+            path = t.write("named.gpx", gpx_text([(0.0, 0.0, "100", None), (0.0, 0.01, "110", None)], name="Stra\u00dfe \u2192 Weg"))
+            p = subprocess.run(
+                [sys.executable, "-m", "route_planner", "analyze", path],
+                cwd=REPO, capture_output=True, text=True, timeout=60,
+                env={**os.environ, "PYTHONIOENCODING": "ascii"},
+            )
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("Stra\\xdfe \\u2192 Weg", p.stdout)
+
     def test_module_entry_point(self):
         p = subprocess.run(
             [sys.executable, "-m", "route_planner", "--version"],

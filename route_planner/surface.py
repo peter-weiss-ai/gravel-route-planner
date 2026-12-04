@@ -225,28 +225,37 @@ def screen(route: Route, limits: Optional[Limits] = None) -> ScreenResult:
     untagged = 0.0
     flagged: List[Stretch] = []
     unrecognized = set()
+    # Many stretches share one tags dict (a way is split into many segments),
+    # so each distinct dict is classified and checked once.
+    seen: Dict[int, Tuple[str, bool, List[str]]] = {}
     for i, tags in enumerate(route.seg_tags):
         a, b = cum[i], cum[i + 1]
         length = b - a
-        cls, assumed = classify(tags)
+        if not tags:
+            cls, assumed = classify(tags)
+            class_m[cls] += length
+            if assumed:
+                assumed_m[cls] += length
+            untagged += length
+            continue
+        known = seen.get(id(tags))
+        if known is None:
+            for key, scale in (("smoothness", SMOOTHNESS), ("tracktype", TRACKTYPE), ("sac_scale", SAC_SCALE)):
+                if key in tags and tags[key] not in scale:
+                    unrecognized.add(f"{key}={tags[key]}")
+            for key in ("mtb:scale", "mtb:scale:imba"):
+                if key in tags and parse_mtb_scale(tags[key]) is None:
+                    unrecognized.add(f"{key}={tags[key]}")
+            known = seen[id(tags)] = classify(tags) + (check(tags, limits),)
+        cls, assumed, reasons = known
         class_m[cls] += length
         if assumed:
             assumed_m[cls] += length
-        if not tags:
-            untagged += length
-            continue
-        for key, scale in (("smoothness", SMOOTHNESS), ("tracktype", TRACKTYPE), ("sac_scale", SAC_SCALE)):
-            if key in tags and tags[key] not in scale:
-                unrecognized.add(f"{key}={tags[key]}")
-        for key in ("mtb:scale", "mtb:scale:imba"):
-            if key in tags and parse_mtb_scale(tags[key]) is None:
-                unrecognized.add(f"{key}={tags[key]}")
-        reasons = check(tags, limits)
         if not reasons:
             continue
         last = flagged[-1] if flagged else None
-        if last is not None and abs(last.end_m - a) < 1e-6 and last.reasons == reasons and last.tags == tags:
+        if last is not None and abs(last.end_m - a) < 1e-6 and last.reasons == reasons and (last.tags is tags or last.tags == tags):
             last.end_m = b
         else:
-            flagged.append(Stretch(a, b, reasons, dict(tags)))
+            flagged.append(Stretch(a, b, list(reasons), tags))  # tags shared, not copied: nothing changes them
     return ScreenResult(cum[-1], class_m, assumed_m, untagged, flagged, sorted(unrecognized))

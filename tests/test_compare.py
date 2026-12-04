@@ -6,6 +6,9 @@ import random
 import time
 import unittest
 
+from unittest import mock
+
+from route_planner import compare
 from route_planner.compare import SEARCH_CAP_M, SegmentIndex, compare_routes, off_track, route_shape, sample_line
 from route_planner.geo import RouteError, point_segment_m
 from route_planner.gpx import Route, TrackPoint, load_route
@@ -268,6 +271,39 @@ class ShapeTest(unittest.TestCase):
         shape = route_shape(route_from_xy(xy))
         self.assertLess(time.perf_counter() - started, 5.0)  # 19 s without the cap per cell
         self.assertIn(shape.kind, ("loop", "lollipop", "out-and-back", "point-to-point"))
+
+    def test_the_shape_check_does_bounded_work_however_many_laps(self):
+        # 1,200 km of laps of small circles, the most a find answer may hold:
+        # every sample has hundreds of others nearby.
+        xy, total, r = [], 0.0, 20.0
+        while total < 1_190_000:
+            n = max(6, int(2 * math.pi * r / 10))
+            xy += [(r * math.sin(-2 * math.pi * i / n), r * math.cos(-2 * math.pi * i / n) - r) for i in range(n)]
+            total += 2 * math.pi * r
+            r = 20.0 + (r - 13.0) % 90.0
+        xy.append(xy[0])
+        reads = [0]
+
+        class Counted(list):
+            def __getitem__(self, i):
+                reads[0] += 1
+                return list.__getitem__(self, i)
+
+        real = compare.sample_line
+        with mock.patch.object(compare, "sample_line", lambda *a: Counted(real(*a))):
+            shape = route_shape(route_from_xy(xy))
+        n = int(total / compare.SHAPE_SAMPLE_M) + 1
+        near = 2 * compare.RETRACE_MIN_SEPARATION_M / compare.SHAPE_SAMPLE_M + 1  # skipped, too close along the route
+        bound = 2 * n + compare.MAX_SHAPE_CHECKS * (1 + near + compare.RETRACE_SAMPLE_CAP + 1)
+        self.assertLess(reads[0], bound)
+        self.assertEqual(shape.kind, "loop")
+
+    def test_a_long_out_and_back_is_still_one_when_only_some_samples_are_checked(self):
+        xy = straight_xy(30_000, 50)
+        with mock.patch.object(compare, "MAX_SHAPE_CHECKS", 100):
+            shape = route_shape(route_from_xy(xy + xy[-2::-1]))
+        self.assertEqual(shape.kind, "out-and-back")
+        self.assertGreater(shape.retraced_share, 0.9)
 
     def test_two_loops_through_one_point_are_not_retracing(self):
         # Both loops pass the shared point heading the same way.

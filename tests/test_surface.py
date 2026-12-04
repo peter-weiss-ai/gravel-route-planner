@@ -2,6 +2,9 @@
 
 import os
 import unittest
+from unittest import mock
+
+from route_planner import surface
 
 from route_planner.geo import RouteError
 from route_planner.gpx import load_route
@@ -98,6 +101,25 @@ class CheckTest(unittest.TestCase):
 
 
 class ScreenTest(unittest.TestCase):
+    def test_each_distinct_tag_set_is_checked_once(self):
+        # 2,000 segments of one way share one dict; a long mtb:scale list used
+        # to be parsed four times for every segment.
+        rough = {"highway": "path", "mtb:scale": "1-2;" * 60 + "3", "mtb:scale:imba": "1;" * 100 + "4"}
+        xy = straight_xy(20_000, 10)
+        calls = []
+        real = surface.parse_mtb_scale
+
+        def counting(value):
+            calls.append(value)
+            return real(value)
+
+        with mock.patch.object(surface, "parse_mtb_scale", counting):
+            res = screen(route_from_xy(xy, seg_tags=[rough] * (len(xy) - 1)))
+        self.assertLessEqual(len(calls), 4)
+        self.assertEqual(len(res.flagged), 1)
+        self.assertAlmostEqual(res.flagged[0].length_m, 20_000, delta=1)
+        self.assertIs(res.flagged[0].tags, rough)
+
     def test_shares_and_merged_stretches(self):
         xy = straight_xy(1000, 100)  # ten 100 m segments
         rough = {"highway": "path", "mtb:scale": "3"}

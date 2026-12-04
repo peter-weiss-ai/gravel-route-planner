@@ -86,16 +86,16 @@ def parse_waytags(text: str) -> Tags:
     Tokens without ``=`` are joined to the previous value, so values that
     contain spaces survive.
     """
-    tags: Tags = {}
+    parts: Dict[str, List[str]] = {}
     last = None
     for token in text.split():
         if "=" in token and not token.startswith("="):
             key, value = token.split("=", 1)
-            tags[key] = value
+            parts[key] = [value]
             last = key
         elif last is not None:
-            tags[last] = tags[last] + " " + token
-    return tags
+            parts[last].append(token)  # joined once at the end: appending to a string here is quadratic
+    return {key: " ".join(words) for key, words in parts.items()}
 
 
 def format_waytags(tags: Optional[Tags]) -> str:

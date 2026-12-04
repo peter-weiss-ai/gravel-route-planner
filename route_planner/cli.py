@@ -43,7 +43,7 @@ from .links import (
     parse_point,
     sample_waypoints,
 )
-from .fileio import atomic_write_text
+from .fileio import atomic_write_text, write_new_text
 from .gpx import route_gpx_text
 from .pace import PaceModel, fit, format_minutes, load_model, load_rides, predict, save_model
 from . import search as finder
@@ -605,20 +605,31 @@ def _ride_files_present(folder: str) -> List[str]:
     return [n for n in ALL_RIDE_FILES if os.path.lexists(os.path.join(folder, n))]
 
 
-def _prepare_save_dir(folder: str, force: bool) -> bool:
-    """Make sure the rides can be saved before any request is sent; True if the folder was created here."""
-    created = False
+def _prepare_save_dir(folder: str, force: bool) -> List[str]:
+    """Make sure the rides can be saved before any request is sent.
+
+    Returns the folders created here, deepest first, so a failed search can
+    remove them again.
+    """
+    created: List[str] = []
     try:
         if not os.path.isdir(folder):
             if os.path.lexists(folder):
                 raise RouteError(f"cannot write to {folder}: it is not a folder")
+            path = os.path.abspath(folder)
+            while not os.path.lexists(path):
+                created.append(path)
+                path = os.path.dirname(path)
             os.makedirs(folder)
-            created = True
     except OSError as exc:
+        _remove_folders(created)
         raise RouteError(f"cannot write to {folder}: {exc.strerror or exc}") from None
     if not os.access(folder, os.W_OK | os.X_OK):
         raise RouteError(f"cannot write to {folder}: permission denied")
     existing = _ride_files_present(folder)
+    odd = [n for n in existing if not (os.path.islink(os.path.join(folder, n)) or os.path.isfile(os.path.join(folder, n)))]
+    if odd:
+        raise RouteError(f"{folder} has {', '.join(odd)}, which is not a file; move it or choose another folder")
     if existing and not force:
         raise RouteError(
             f"{folder} already has {', '.join(existing)}; use --force to replace them or choose another folder"
@@ -626,15 +637,42 @@ def _prepare_save_dir(folder: str, force: bool) -> bool:
     return created
 
 
+def _remove_folders(folders: List[str]) -> None:
+    """Remove folders this run created, deepest first, as long as they are empty."""
+    for path in folders:
+        try:
+            os.rmdir(path)
+        except OSError:
+            return
+
+
 def _save_rides(folder: str, force: bool, result, listed) -> tuple:
-    """Write the listed rides; with --force, also remove higher-numbered files from an earlier search."""
+    """Write the listed rides; with --force, also remove higher-numbered files from an earlier search.
+
+    Without --force, a ride file that appeared while the search ran stops the
+    save, and the files this run already wrote are removed again.
+    """
     saved, removed = {}, []
+    if not force:
+        appeared = _ride_files_present(folder)
+        if appeared:
+            raise RouteError(f"{', '.join(appeared)} appeared in {folder} during the search; nothing was saved")
     try:
         for ride, fname in zip(listed, ALL_RIDE_FILES):
             path = os.path.join(folder, fname)
-            if not force and os.path.lexists(path):  # it appeared while the search ran
-                raise RouteError(f"{path} appeared during the search; nothing was overwritten")
-            atomic_write_text(path, route_gpx_text(ride.route, finder.ride_name(result, ride), "route_planner find"))
+            text = route_gpx_text(ride.route, finder.ride_name(result, ride), "route_planner find")
+            if force:
+                atomic_write_text(path, text)
+            else:
+                try:
+                    write_new_text(path, text)
+                except FileExistsError:
+                    for written in saved.values():
+                        try:
+                            os.remove(written)
+                        except OSError:
+                            pass
+                    raise RouteError(f"{fname} appeared in {folder} during the search; nothing was saved") from None
             saved[ride.rank] = path
         if force:
             for fname in ALL_RIDE_FILES[len(listed):]:
@@ -649,7 +687,7 @@ def _save_rides(folder: str, force: bool, result, listed) -> tuple:
 
 def find_data(args, fetch=None, sleep=None) -> dict:
     target, kind, profile, limits, model = _find_settings(args)
-    created = _prepare_save_dir(args.save_dir, args.force) if args.save_dir else False
+    created = _prepare_save_dir(args.save_dir, args.force) if args.save_dir else []
     extra = {}
     if fetch is not None:
         extra["fetch"] = fetch
@@ -662,11 +700,7 @@ def find_data(args, fetch=None, sleep=None) -> dict:
             tolerance=args.tolerance_pct / 100.0, pause_s=args.pause, **extra,
         )
     except BaseException:
-        if created:  # leave no empty folder behind a failed search
-            try:
-                os.rmdir(args.save_dir)
-            except OSError:
-                pass
+        _remove_folders(created)  # leave no empty folder behind a failed search
         raise
     listed = result.listed[: args.top]
     saved, removed = _save_rides(args.save_dir, args.force, result, listed) if args.save_dir else ({}, [])
@@ -745,8 +779,8 @@ def find_text(d: dict) -> List[str]:
     for x in d["failed"]:
         notes.append(f"{x['direction']} ({x['reason']})")
     if d["not_tried"]:
-        why = "the server stopped answering" if d["stopped"] else "request limit reached"
-        notes.append(f"not tried, {why}: " + ", ".join(d["not_tried"]))
+        # When the search stopped early, the line below the notes says why.
+        notes.append(("not tried: " if d["stopped"] else "not tried, request limit reached: ") + ", ".join(d["not_tried"]))
     if notes:
         out.append("  Not listed: " + "; ".join(notes))
     if d["stopped"]:
@@ -1064,6 +1098,13 @@ MAX_ERROR_CHARS = 2000
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    # A terminal that is not UTF-8 gets \xdf-style escapes for characters it
+    # cannot show, instead of an internal error halfway through the output.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError, OSError):
+            pass
     parser = build_parser()
     args = parser.parse_args(join_negative_points(sys.argv[1:] if argv is None else list(argv)))
     if not args.command:

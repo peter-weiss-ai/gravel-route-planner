@@ -280,6 +280,34 @@ class SearchTest(unittest.TestCase):
             run(FakeRouter(answer=answer))
         self.assertLess(len(str(caught.exception)), 400)
 
+    def test_an_answer_with_too_many_way_tags_is_refused(self):
+        many = {f"k{i}": "v" for i in range(40)}
+        with mock.patch.dict(fake_brouter.TAGS, {k: dict(many) for k in fake_brouter.TAGS}):
+            with mock.patch.object(search, "MAX_ANSWER_TAGS", 39):  # one row already carries 40
+                with self.assertRaisesRegex(RouteError, r"way tags, more than the 39 this tool accepts"):
+                    run(FakeRouter(), directions=1)
+            self.assertEqual(len(run(FakeRouter(), directions=1).rides), 1)  # within the real limit
+
+    def test_rows_with_the_same_tags_share_one_dict(self):
+        res = run(FakeRouter(), directions=1)
+        tags = [t for t in res.rides[0].route.seg_tags if t]
+        self.assertGreater(len(tags), 50)
+        self.assertLessEqual(len({id(t) for t in tags}), len(fake_brouter.TAGS))
+
+    def test_a_search_stops_starting_requests_after_its_time_limit(self):
+        now = [0.0]
+
+        def clock():
+            now[0] += 100.0  # each look at the clock is 100 s later
+            return now[0]
+
+        router = FakeRouter()
+        res = run(router, clock=clock)
+        self.assertIn(f"{search.SEARCH_DEADLINE_S / 60:g}-minute limit", res.stopped)
+        self.assertGreater(len(res.rides), 0)
+        self.assertGreater(len(res.not_tried), 0)
+        self.assertLess(len(router.urls), 8)
+
     def test_way_tags_from_the_server_are_reduced_to_what_a_map_can_hold(self):
         hostile = {
             "highway": "track",
@@ -295,6 +323,7 @@ class SearchTest(unittest.TestCase):
         ride = res.rides[0]
         tags = ride.route.seg_tags[0]
         self.assertEqual(tags["surface"], "gra[31mvel fine")
+        self.assertEqual(search._clean_tags({"name": "Caf\u0378\U0001faa8x"})["name"], "Caf\u0378\U0001faa8x")
         self.assertEqual(len(tags["mtb:scale"]), 255)
         self.assertNotIn("bad key", tags)
         self.assertNotIn("empty", tags)
@@ -459,6 +488,42 @@ class HttpFetchTest(unittest.TestCase):
             http_fetch(self.base, timeout=5, deadline=0.3)
         self.assertLess(time.monotonic() - started, 1.2)
 
+    def test_each_read_has_its_own_timeout(self):
+        self.server.reply = (200, {}, b"{}")
+        self.server.delay = 1.5
+        started = time.monotonic()
+        with self.assertRaises(NetworkError):
+            http_fetch(self.base, timeout=0.3, deadline=5)
+        self.assertLess(time.monotonic() - started, 1.2)
+
+    def test_an_endless_answer_is_cut_at_the_limit(self):
+        stop = threading.Event()
+
+        class Endless(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                self.send_response(200)
+                self.end_headers()  # no length: the body runs until the server closes it
+                try:
+                    while not stop.is_set():
+                        self.wfile.write(b"x" * 4096)
+                except OSError:
+                    pass
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Endless)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            started = time.monotonic()
+            with self.assertRaisesRegex(AnswerError, "larger than"):
+                http_fetch(f"http://127.0.0.1:{server.server_address[1]}/brouter", limit=100_000, deadline=3)
+            self.assertLess(time.monotonic() - started, 2.0)
+        finally:
+            stop.set()
+            server.shutdown()
+            server.server_close()
+
     def test_what_a_request_carries(self):
         self.server.reply = (200, {}, b"{}")
         http_fetch(self.base + "?lonlats=1,2|3,4&profile=gravel")
@@ -488,7 +553,7 @@ class HttpFetchTest(unittest.TestCase):
 class FindCommandTest(unittest.TestCase):
     def find(self, *extra, router=None):
         router = router or FakeRouter()
-        no_sleep = types.SimpleNamespace(sleep=lambda seconds: None)  # a pause that slips through fails fast
+        no_sleep = types.SimpleNamespace(sleep=lambda seconds: None, monotonic=time.monotonic)  # a pause that slips through fails fast
         with mock.patch.object(search, "http_fetch", router), mock.patch.object(search, "time", no_sleep):
             code, out, err = run_cli("find", "--near", f"{ORIGIN[0]},{ORIGIN[1]}", "--km", "20", "--pause", "0", *extra)
         return code, out, err, router
@@ -570,9 +635,51 @@ class FindCommandTest(unittest.TestCase):
 
             code, out, err, router = self.find("--save-dir", t.path, router=FakeRouter(answer=answer))
             self.assertEqual(code, 2)
-            self.assertIn("appeared during the search", err)
+            self.assertIn("ride-2.gpx appeared in", err)
+            self.assertIn("nothing was saved", err)
+            self.assertEqual(os.listdir(t.path), ["ride-2.gpx"])  # not even ride-1.gpx was written
             with open(os.path.join(t.path, "ride-2.gpx"), encoding="utf-8") as fh:
                 self.assertEqual(fh.read(), "someone else's")
+
+    def test_a_file_that_appears_while_rides_are_written_is_not_overwritten(self):
+        from route_planner import cli as cli_module
+
+        real = cli_module.write_new_text
+        with TempDir() as t:
+            def racing(path, text):
+                if path.endswith("ride-3.gpx"):
+                    with open(path, "w", encoding="utf-8") as fh:
+                        fh.write("someone else's")
+                real(path, text)
+
+            with mock.patch.object(cli_module, "write_new_text", racing):
+                code, out, err, router = self.find("--save-dir", t.path)
+            self.assertEqual(code, 2)
+            self.assertIn("ride-3.gpx appeared in", err)
+            self.assertEqual(os.listdir(t.path), ["ride-3.gpx"])  # rides 1 and 2 were removed again
+            with open(os.path.join(t.path, "ride-3.gpx"), encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "someone else's")
+
+    def test_a_ride_name_that_is_not_a_file_is_refused_before_anything_is_sent(self):
+        for name in ("ride-1.gpx", "ride-9.gpx"):
+            with self.subTest(name=name), TempDir() as t:
+                os.mkdir(os.path.join(t.path, name))
+                code, out, err, router = self.find("--save-dir", t.path, "--force")
+                self.assertEqual(code, 2)
+                self.assertIn(f"has {name}, which is not a file", err)
+                self.assertEqual(router.urls, [])
+                self.assertEqual(os.listdir(t.path), [name])
+
+    def test_a_failed_search_removes_every_folder_it_created(self):
+        def refuse(url):
+            raise NetworkError("cannot reach example.invalid: no such host")
+
+        with TempDir() as t:
+            deep = os.path.join(t.path, "new", "sub", "rides")
+            with mock.patch.object(search, "http_fetch", refuse):
+                code, out, err = run_cli("find", "--near", f"{ORIGIN[0]},{ORIGIN[1]}", "--km", "20", "--save-dir", deep)
+            self.assertEqual(code, 2)
+            self.assertEqual(os.listdir(t.path), [])
 
     def test_settings_are_checked_before_anything_is_sent(self):
         with TempDir() as t:
@@ -675,7 +782,7 @@ class FindCommandTest(unittest.TestCase):
 
         code, out, err, router = self.find(router=FakeRouter(answer=drops))
         self.assertEqual(code, 1)  # rides were found, but the search is incomplete
-        self.assertIn("not tried, the server stopped answering: E, SE, S, SW, W, NW", out)
+        self.assertIn("Not listed: not tried: E, SE, S, SW, W, NW", out)
         self.assertIn("The search stopped early: example.invalid did not answer within 60 seconds", out)
 
     def test_server_messages_are_printed_safely(self):
